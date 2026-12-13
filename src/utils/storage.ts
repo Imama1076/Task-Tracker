@@ -1,0 +1,693 @@
+import {
+  AppState,
+  DailyHistoryEntry,
+  DailyHistoryTaskSnapshot,
+  DailyNoteEntry,
+  DailyWaterEntry,
+  OneOffTask,
+  RecurringDayOverride,
+  RecurringTask,
+} from '../types/tracker';
+import { getLocalDateKey, getWeekStartKey, shiftDateKey } from './date';
+
+export const STORAGE_KEY = 'tasksession_state_v1';
+export const MAX_IMPORT_BYTES = 5 * 1024 * 1024; // 5 MB
+
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isSafeDateKey(key: string): boolean {
+  return DATE_KEY_RE.test(key) && !FORBIDDEN_KEYS.has(key);
+}
+
+function clampText(value: unknown, maxLen: number): string {
+  if (typeof value !== 'string') return '';
+  return value.trim().slice(0, maxLen);
+}
+
+export async function hashPasscode(passcode: string, saltHex: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(`${saltHex}:${passcode}`);
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+    const bytes = Array.from(new Uint8Array(hashBuffer));
+    return bytes.map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  throw new Error('Secure Web Crypto API is unavailable in this browser.');
+}
+
+export function generateSaltHex(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export function createId(prefix = 'item'): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
+  }
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function getEffectiveRecurringTask(
+  task: RecurringTask,
+  dateKey: string,
+  overridesByDate: Record<string, Record<string, RecurringDayOverride>>
+): RecurringTask & { hasTodayOverride: boolean; hiddenForDay: boolean } {
+  const override = overridesByDate[dateKey]?.[task.id];
+  if (!override) {
+    return { ...task, hasTodayOverride: false, hiddenForDay: false };
+  }
+  return {
+    ...task,
+    title: override.title ?? task.title,
+    priority: override.priority ?? task.priority,
+    category: override.category ?? task.category,
+    hasTodayOverride: true,
+    hiddenForDay: Boolean(override.hiddenForDay),
+  };
+}
+
+export function buildDailySnapshot(
+  dateKey: string,
+  recurringTasks: RecurringTask[],
+  oneOffTasks: OneOffTask[],
+  overridesByDate: Record<string, Record<string, RecurringDayOverride>>,
+  extraFocusSeconds: number = 0
+): DailyHistoryEntry {
+  const effectiveRecurring = recurringTasks
+    .map((t) => getEffectiveRecurringTask(t, dateKey, overridesByDate))
+    .filter((t) => !t.hiddenForDay);
+
+  const dueOneOffs = oneOffTasks.filter(
+    (t) => !t.archived && t.scheduledDate <= dateKey
+  );
+
+  const snapshots: DailyHistoryTaskSnapshot[] = [
+    ...effectiveRecurring.map((t) => ({
+      id: t.id,
+      title: t.title,
+      type: 'recurring' as const,
+      category: t.category,
+      priority: t.priority,
+      status: t.status,
+      timeSpentSeconds: t.timeSpentSeconds ?? 0,
+      alternativeText: t.alternativeText,
+      justification: t.justification,
+    })),
+    ...dueOneOffs.map((t) => ({
+      id: t.id,
+      title: t.title,
+      type: 'one-off' as const,
+      category: t.category,
+      priority: t.priority,
+      status: t.status,
+      timeSpentSeconds: t.timeSpentSeconds ?? 0,
+      alternativeText: t.alternativeText,
+      justification: t.justification,
+    })),
+  ];
+
+  const totalCount = snapshots.length;
+  const completedCount = snapshots.filter((s) => s.status === 'completed').length;
+  const alternativeCount = snapshots.filter((s) => s.status === 'alternative').length;
+  const skippedCount = snapshots.filter((s) => s.status === 'skipped').length;
+  const deferredCount = snapshots.filter((s) => s.status === 'client_deferred').length;
+  const activeCount = snapshots.filter((s) => s.status === 'active').length;
+
+  const taskSecondsSum = snapshots.reduce((sum, s) => sum + (s.timeSpentSeconds || 0), 0);
+  const focusSeconds = Math.max(taskSecondsSum, extraFocusSeconds);
+
+  const effectiveDenominator = Math.max(0, totalCount - deferredCount);
+  const positiveScore = completedCount + alternativeCount;
+  const completionRate =
+    effectiveDenominator > 0
+      ? Math.round((positiveScore / effectiveDenominator) * 100)
+      : totalCount > 0 && deferredCount === totalCount
+      ? 100
+      : 0;
+
+  return {
+    dateKey,
+    totalCount,
+    completedCount,
+    alternativeCount,
+    skippedCount,
+    deferredCount,
+    activeCount,
+    completionRate,
+    tasks: snapshots,
+    focusSeconds,
+    recordedAt: new Date().toISOString(),
+  };
+}
+
+export function getPreferredTheme(): 'light' | 'dark' {
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  return 'light';
+}
+
+export function createEmptyState(theme: 'light' | 'dark' = getPreferredTheme()): AppState {
+  const todayKey = getLocalDateKey();
+  const weekKey = getWeekStartKey();
+  return {
+    version: 2,
+    lastActiveDate: todayKey,
+    lastActiveWeek: weekKey,
+    recurringTasks: [],
+    recurringOverridesByDate: {},
+    oneOffTasks: [],
+    weeklyGoals: [],
+    notesByDate: {},
+    waterByDate: {},
+    historyByDate: {},
+    focusSecondsByDate: {},
+    activeTaskTimer: null,
+    settings: {
+      theme,
+      autoArchiveCompletedOneOffs: true,
+      autoAdjustForClientPriority: false,
+      minJustificationLength: 8,
+      privacyBlur: false,
+    },
+  };
+}
+
+export function applyDateRollover(
+  state: AppState,
+  targetDateKey: string = getLocalDateKey(),
+  targetWeekKey: string = getWeekStartKey()
+): { state: AppState; rolledOverDay: boolean; rolledOverWeek: boolean } {
+  let nextState = state;
+  let rolledOverDay = false;
+  let rolledOverWeek = false;
+
+  if (state.lastActiveDate !== targetDateKey) {
+    rolledOverDay = true;
+    const prevDate = state.lastActiveDate;
+    const prevSnapshot = buildDailySnapshot(
+      prevDate,
+      state.recurringTasks,
+      state.oneOffTasks,
+      state.recurringOverridesByDate,
+      state.focusSecondsByDate[prevDate] ?? 0
+    );
+
+    const resetRecurring: RecurringTask[] = state.recurringTasks.map((task) => ({
+      ...task,
+      status: 'active',
+      timeSpentSeconds: 0,
+      completedAt: undefined,
+      alternativeText: undefined,
+      justification: undefined,
+      deferredByTaskId: undefined,
+      updatedAt: undefined,
+    }));
+
+    const updatedOneOffs: OneOffTask[] = state.oneOffTasks.map((task) => {
+      if (
+        state.settings.autoArchiveCompletedOneOffs &&
+        task.scheduledDate < targetDateKey &&
+        task.status !== 'active'
+      ) {
+        return { ...task, archived: true };
+      }
+      return task;
+    });
+
+    const newTodaySnapshot = buildDailySnapshot(
+      targetDateKey,
+      resetRecurring,
+      updatedOneOffs,
+      state.recurringOverridesByDate,
+      state.focusSecondsByDate[targetDateKey] ?? 0
+    );
+
+    nextState = {
+      ...nextState,
+      lastActiveDate: targetDateKey,
+      recurringTasks: resetRecurring,
+      oneOffTasks: updatedOneOffs,
+      activeTaskTimer: null,
+      historyByDate: {
+        ...nextState.historyByDate,
+        [prevDate]: prevSnapshot,
+        [targetDateKey]: newTodaySnapshot,
+      },
+    };
+  }
+
+  if (nextState.lastActiveWeek !== targetWeekKey) {
+    rolledOverWeek = true;
+    nextState = {
+      ...nextState,
+      lastActiveWeek: targetWeekKey,
+    };
+  }
+
+  return { state: nextState, rolledOverDay, rolledOverWeek };
+}
+
+export function loadAppState(): {
+  state: AppState;
+  rolledOverDay: boolean;
+  recoveredTimerSeconds: number;
+} {
+  try {
+    let raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      const legacy = localStorage.getItem('daymark_state_v2');
+      if (legacy) raw = legacy;
+    }
+    if (!raw) {
+      const empty = createEmptyState();
+      saveAppState(empty);
+      return { state: empty, rolledOverDay: false, recoveredTimerSeconds: 0 };
+    }
+    const parsed = JSON.parse(raw) as unknown;
+    let validated = normalizeImportedState(parsed);
+    let recoveredTimerSeconds = 0;
+
+    if (validated.activeTaskTimer) {
+      const elapsedSinceCheckpoint = Math.max(
+        0,
+        Math.floor((Date.now() - validated.activeTaskTimer.lastCheckpointMs) / 1000)
+      );
+      const boundedRecovery = Math.min(elapsedSinceCheckpoint, 900);
+      if (boundedRecovery > 2) {
+        recoveredTimerSeconds = boundedRecovery;
+        const { taskId, taskType } = validated.activeTaskTimer;
+        if (taskType === 'recurring') {
+          validated = {
+            ...validated,
+            recurringTasks: validated.recurringTasks.map((t) =>
+              t.id === taskId
+                ? { ...t, timeSpentSeconds: (t.timeSpentSeconds ?? 0) + boundedRecovery }
+                : t
+            ),
+          };
+        } else {
+          validated = {
+            ...validated,
+            oneOffTasks: validated.oneOffTasks.map((t) =>
+              t.id === taskId
+                ? { ...t, timeSpentSeconds: (t.timeSpentSeconds ?? 0) + boundedRecovery }
+                : t
+            ),
+          };
+        }
+      }
+      validated = { ...validated, activeTaskTimer: null };
+    }
+
+    const { state: rolled, rolledOverDay } = applyDateRollover(validated);
+    saveAppState(rolled);
+    return { state: rolled, rolledOverDay, recoveredTimerSeconds };
+  } catch {
+    const fallback = createEmptyState();
+    saveAppState(fallback);
+    return { state: fallback, rolledOverDay: false, recoveredTimerSeconds: 0 };
+  }
+}
+
+export function saveAppState(state: AppState): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (err) {
+    console.error('Failed to persist state to localStorage:', err);
+  }
+}
+
+export function normalizeImportedState(raw: unknown): AppState {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Invalid JSON structure: expected an object.');
+  }
+  const obj = raw as Partial<AppState>;
+  const base = createEmptyState(
+    obj.settings?.theme === 'dark' || obj.settings?.theme === 'light'
+      ? obj.settings.theme
+      : getPreferredTheme()
+  );
+
+  if (
+    !Array.isArray(obj.recurringTasks) &&
+    !Array.isArray(obj.oneOffTasks) &&
+    !Array.isArray(obj.weeklyGoals)
+  ) {
+    throw new Error('Backup file is missing task or goal arrays.');
+  }
+
+  const validStatus = (s: unknown): RecurringTask['status'] =>
+    s === 'completed' ||
+    s === 'alternative' ||
+    s === 'skipped' ||
+    s === 'client_deferred'
+      ? s
+      : 'active';
+
+  const validPriority = (p: unknown): RecurringTask['priority'] =>
+    p === 'high' || p === 'medium' || p === 'low' ? p : 'medium';
+
+  const validCategory = (c: unknown): RecurringTask['category'] =>
+    c === 'client' ? 'client' : 'general';
+
+  const recurringTasks: RecurringTask[] = Array.isArray(obj.recurringTasks)
+    ? obj.recurringTasks
+        .slice(0, 500)
+        .filter((t) => t && typeof t === 'object' && typeof t.title === 'string' && t.title.trim())
+        .map((t) => ({
+          id: typeof t.id === 'string' && !FORBIDDEN_KEYS.has(t.id) ? t.id.slice(0, 64) : createId('rec'),
+          title: clampText(t.title, 400),
+          priority: validPriority(t.priority),
+          category: validCategory(t.category),
+          createdAt: typeof t.createdAt === 'string' ? t.createdAt.slice(0, 40) : new Date().toISOString(),
+          status: validStatus(t.status),
+          timeSpentSeconds:
+            typeof t.timeSpentSeconds === 'number' && Number.isFinite(t.timeSpentSeconds) && t.timeSpentSeconds >= 0
+              ? Math.round(t.timeSpentSeconds)
+              : 0,
+          targetMinutes:
+            typeof t.targetMinutes === 'number' && Number.isFinite(t.targetMinutes) && t.targetMinutes > 0
+              ? Math.min(1440, Math.round(t.targetMinutes))
+              : undefined,
+          completedAt: typeof t.completedAt === 'string' ? t.completedAt.slice(0, 40) : undefined,
+          alternativeText: t.alternativeText ? clampText(t.alternativeText, 2000) : undefined,
+          justification: t.justification ? clampText(t.justification, 2000) : undefined,
+          deferredByTaskId: typeof t.deferredByTaskId === 'string' ? t.deferredByTaskId.slice(0, 64) : undefined,
+          updatedAt: typeof t.updatedAt === 'string' ? t.updatedAt.slice(0, 40) : undefined,
+        }))
+    : [];
+
+  const oneOffTasks: OneOffTask[] = Array.isArray(obj.oneOffTasks)
+    ? obj.oneOffTasks
+        .slice(0, 1000)
+        .filter((t) => t && typeof t === 'object' && typeof t.title === 'string' && t.title.trim())
+        .map((t) => ({
+          id: typeof t.id === 'string' && !FORBIDDEN_KEYS.has(t.id) ? t.id.slice(0, 64) : createId('todo'),
+          title: clampText(t.title, 400),
+          priority: validPriority(t.priority),
+          category: validCategory(t.category),
+          scheduledDate:
+            typeof t.scheduledDate === 'string' && isSafeDateKey(t.scheduledDate)
+              ? t.scheduledDate
+              : typeof t.createdDate === 'string' && isSafeDateKey(t.createdDate)
+              ? t.createdDate
+              : getLocalDateKey(),
+          createdDate:
+            typeof t.createdDate === 'string' && isSafeDateKey(t.createdDate)
+              ? t.createdDate
+              : getLocalDateKey(),
+          createdAt: typeof t.createdAt === 'string' ? t.createdAt.slice(0, 40) : new Date().toISOString(),
+          status: validStatus(t.status),
+          timeSpentSeconds:
+            typeof t.timeSpentSeconds === 'number' && Number.isFinite(t.timeSpentSeconds) && t.timeSpentSeconds >= 0
+              ? Math.round(t.timeSpentSeconds)
+              : 0,
+          targetMinutes:
+            typeof t.targetMinutes === 'number' && Number.isFinite(t.targetMinutes) && t.targetMinutes > 0
+              ? Math.min(1440, Math.round(t.targetMinutes))
+              : undefined,
+          completedAt: typeof t.completedAt === 'string' ? t.completedAt.slice(0, 40) : undefined,
+          alternativeText: t.alternativeText ? clampText(t.alternativeText, 2000) : undefined,
+          justification: t.justification ? clampText(t.justification, 2000) : undefined,
+          deferredByTaskId: typeof t.deferredByTaskId === 'string' ? t.deferredByTaskId.slice(0, 64) : undefined,
+          archived: Boolean(t.archived),
+        }))
+    : [];
+
+  const weeklyGoals = Array.isArray(obj.weeklyGoals)
+    ? obj.weeklyGoals
+        .slice(0, 500)
+        .filter((g) => g && typeof g === 'object' && typeof g.title === 'string' && g.title.trim())
+        .map((g) => ({
+          id: typeof g.id === 'string' && !FORBIDDEN_KEYS.has(g.id) ? g.id.slice(0, 64) : createId('wg'),
+          title: clampText(g.title, 400),
+          weekStart:
+            typeof g.weekStart === 'string' && isSafeDateKey(g.weekStart)
+              ? g.weekStart
+              : getWeekStartKey(),
+          priority: validPriority(g.priority),
+          category: validCategory(g.category),
+          targetCount:
+            typeof g.targetCount === 'number' && Number.isFinite(g.targetCount) && g.targetCount >= 1
+              ? Math.min(999, Math.round(g.targetCount))
+              : 1,
+          currentCount:
+            typeof g.currentCount === 'number' && Number.isFinite(g.currentCount) && g.currentCount >= 0
+              ? Math.min(9999, Math.round(g.currentCount))
+              : 0,
+          status:
+            g.status === 'achieved' || g.status === 'alternative' || g.status === 'missed'
+              ? g.status
+              : ('active' as const),
+          alternativeText: g.alternativeText ? clampText(g.alternativeText, 2000) : undefined,
+          justification: g.justification ? clampText(g.justification, 2000) : undefined,
+          createdAt: typeof g.createdAt === 'string' ? g.createdAt.slice(0, 40) : new Date().toISOString(),
+          completedAt: typeof g.completedAt === 'string' ? g.completedAt.slice(0, 40) : undefined,
+        }))
+    : [];
+
+  // Sanitize dictionary maps against prototype pollution & invalid keys
+  const notesByDate: Record<string, DailyNoteEntry> = {};
+  if (obj.notesByDate && typeof obj.notesByDate === 'object' && !Array.isArray(obj.notesByDate)) {
+    for (const dateKey of Object.keys(obj.notesByDate)) {
+      if (!isSafeDateKey(dateKey)) continue;
+      const entry = obj.notesByDate[dateKey];
+      if (entry && typeof entry === 'object' && typeof entry.content === 'string') {
+        notesByDate[dateKey] = {
+          dateKey,
+          content: entry.content.slice(0, 20000),
+          updatedAt: typeof entry.updatedAt === 'string' ? entry.updatedAt.slice(0, 40) : new Date().toISOString(),
+        };
+      }
+    }
+  }
+
+  const waterByDate: Record<string, DailyWaterEntry> = {};
+  if (obj.waterByDate && typeof obj.waterByDate === 'object' && !Array.isArray(obj.waterByDate)) {
+    for (const dateKey of Object.keys(obj.waterByDate)) {
+      if (!isSafeDateKey(dateKey)) continue;
+      const entry = obj.waterByDate[dateKey];
+      if (entry && typeof entry === 'object' && typeof entry.glasses === 'number') {
+        waterByDate[dateKey] = {
+          dateKey,
+          glasses: Math.max(0, Math.min(50, Math.round(entry.glasses))),
+          goal:
+            typeof entry.goal === 'number' && entry.goal >= 1
+              ? Math.min(30, Math.round(entry.goal))
+              : 8,
+        };
+      }
+    }
+  }
+
+  const focusSecondsByDate: Record<string, number> = {};
+  if (
+    obj.focusSecondsByDate &&
+    typeof obj.focusSecondsByDate === 'object' &&
+    !Array.isArray(obj.focusSecondsByDate)
+  ) {
+    for (const dateKey of Object.keys(obj.focusSecondsByDate)) {
+      if (!isSafeDateKey(dateKey)) continue;
+      const val = obj.focusSecondsByDate[dateKey];
+      if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+        focusSecondsByDate[dateKey] = Math.min(86400, Math.round(val));
+      }
+    }
+  }
+
+  const recurringOverridesByDate: Record<string, Record<string, RecurringDayOverride>> = {};
+  if (
+    obj.recurringOverridesByDate &&
+    typeof obj.recurringOverridesByDate === 'object' &&
+    !Array.isArray(obj.recurringOverridesByDate)
+  ) {
+    for (const dateKey of Object.keys(obj.recurringOverridesByDate)) {
+      if (!isSafeDateKey(dateKey)) continue;
+      const dayMap = obj.recurringOverridesByDate[dateKey];
+      if (!dayMap || typeof dayMap !== 'object' || Array.isArray(dayMap)) continue;
+      const cleanDay: Record<string, RecurringDayOverride> = {};
+      for (const taskId of Object.keys(dayMap)) {
+        if (FORBIDDEN_KEYS.has(taskId)) continue;
+        const ov = dayMap[taskId];
+        if (!ov || typeof ov !== 'object') continue;
+        cleanDay[taskId] = {
+          taskId: taskId.slice(0, 64),
+          dateKey,
+          title: typeof ov.title === 'string' ? clampText(ov.title, 400) : undefined,
+          priority: ov.priority ? validPriority(ov.priority) : undefined,
+          category: ov.category ? validCategory(ov.category) : undefined,
+          hiddenForDay: Boolean(ov.hiddenForDay),
+        };
+      }
+      recurringOverridesByDate[dateKey] = cleanDay;
+    }
+  }
+
+  const historyByDate: Record<string, DailyHistoryEntry> = {};
+  if (obj.historyByDate && typeof obj.historyByDate === 'object' && !Array.isArray(obj.historyByDate)) {
+    for (const dateKey of Object.keys(obj.historyByDate)) {
+      if (!isSafeDateKey(dateKey)) continue;
+      const entry = obj.historyByDate[dateKey];
+      if (!entry || typeof entry !== 'object' || !Array.isArray(entry.tasks)) continue;
+      historyByDate[dateKey] = {
+        dateKey,
+        totalCount: Math.max(0, Math.round(Number(entry.totalCount) || 0)),
+        completedCount: Math.max(0, Math.round(Number(entry.completedCount) || 0)),
+        alternativeCount: Math.max(0, Math.round(Number(entry.alternativeCount) || 0)),
+        skippedCount: Math.max(0, Math.round(Number(entry.skippedCount) || 0)),
+        deferredCount: Math.max(0, Math.round(Number(entry.deferredCount) || 0)),
+        activeCount: Math.max(0, Math.round(Number(entry.activeCount) || 0)),
+        completionRate: Math.max(0, Math.min(100, Math.round(Number(entry.completionRate) || 0))),
+        focusSeconds: Math.max(0, Math.min(86400, Math.round(Number(entry.focusSeconds) || 0))),
+        recordedAt: typeof entry.recordedAt === 'string' ? entry.recordedAt.slice(0, 40) : new Date().toISOString(),
+        tasks: entry.tasks
+          .slice(0, 500)
+          .filter((t) => t && typeof t === 'object' && typeof t.title === 'string')
+          .map((t) => ({
+            id: typeof t.id === 'string' ? t.id.slice(0, 64) : createId('hist'),
+            title: clampText(t.title, 400),
+            type: t.type === 'recurring' ? 'recurring' : 'one-off',
+            category: validCategory(t.category),
+            priority: validPriority(t.priority),
+            status: validStatus(t.status),
+            timeSpentSeconds:
+              typeof t.timeSpentSeconds === 'number' && t.timeSpentSeconds >= 0
+                ? Math.round(t.timeSpentSeconds)
+                : 0,
+            alternativeText: t.alternativeText ? clampText(t.alternativeText, 2000) : undefined,
+            justification: t.justification ? clampText(t.justification, 2000) : undefined,
+          })),
+      };
+    }
+  }
+
+  return {
+    version: 2,
+    lastActiveDate:
+      typeof obj.lastActiveDate === 'string' && isSafeDateKey(obj.lastActiveDate)
+        ? obj.lastActiveDate
+        : base.lastActiveDate,
+    lastActiveWeek:
+      typeof obj.lastActiveWeek === 'string' && isSafeDateKey(obj.lastActiveWeek)
+        ? obj.lastActiveWeek
+        : base.lastActiveWeek,
+    recurringTasks,
+    recurringOverridesByDate,
+    oneOffTasks,
+    weeklyGoals,
+    notesByDate,
+    waterByDate,
+    historyByDate,
+    focusSecondsByDate,
+    activeTaskTimer:
+      obj.activeTaskTimer &&
+      typeof obj.activeTaskTimer.taskId === 'string' &&
+      !FORBIDDEN_KEYS.has(obj.activeTaskTimer.taskId) &&
+      typeof obj.activeTaskTimer.lastCheckpointMs === 'number'
+        ? {
+            taskId: obj.activeTaskTimer.taskId.slice(0, 64),
+            taskType: obj.activeTaskTimer.taskType === 'recurring' ? 'recurring' : 'one-off',
+            startedAtMs: Number(obj.activeTaskTimer.startedAtMs) || Date.now(),
+            lastCheckpointMs: Number(obj.activeTaskTimer.lastCheckpointMs) || Date.now(),
+          }
+        : null,
+    settings: {
+      theme:
+        obj.settings?.theme === 'dark'
+          ? 'dark'
+          : obj.settings?.theme === 'light'
+          ? 'light'
+          : base.settings.theme,
+      autoArchiveCompletedOneOffs:
+        typeof obj.settings?.autoArchiveCompletedOneOffs === 'boolean'
+          ? obj.settings.autoArchiveCompletedOneOffs
+          : true,
+      autoAdjustForClientPriority:
+        typeof obj.settings?.autoAdjustForClientPriority === 'boolean'
+          ? obj.settings.autoAdjustForClientPriority
+          : false,
+      minJustificationLength:
+        typeof obj.settings?.minJustificationLength === 'number' &&
+        obj.settings.minJustificationLength >= 3 &&
+        obj.settings.minJustificationLength <= 200
+          ? Math.round(obj.settings.minJustificationLength)
+          : 8,
+      privacyBlur: Boolean(obj.settings?.privacyBlur),
+      passcodeHash:
+        typeof obj.settings?.passcodeHash === 'string' && /^[a-f0-9]{64}$/.test(obj.settings.passcodeHash)
+          ? obj.settings.passcodeHash
+          : undefined,
+      passcodeSalt:
+        typeof obj.settings?.passcodeSalt === 'string' && /^[a-f0-9]{32}$/.test(obj.settings.passcodeSalt)
+          ? obj.settings.passcodeSalt
+          : undefined,
+    },
+  };
+}
+
+export function calculateStreak(
+  historyByDate: Record<string, DailyHistoryEntry>,
+  todayKey: string
+): { current: number; best: number } {
+  const isQualified = (entry?: DailyHistoryEntry) =>
+    Boolean(
+      entry &&
+        entry.totalCount > 0 &&
+        entry.completedCount + entry.alternativeCount > 0 &&
+        entry.completionRate >= 50
+    );
+
+  let current = 0;
+  let cursor = todayKey;
+
+  if (!isQualified(historyByDate[cursor])) {
+    cursor = shiftDateKey(todayKey, -1);
+  }
+
+  while (isQualified(historyByDate[cursor])) {
+    current++;
+    cursor = shiftDateKey(cursor, -1);
+  }
+
+  const sortedDates = Object.keys(historyByDate).sort();
+  let best = 0;
+  let running = 0;
+  let prevDate: string | null = null;
+
+  for (const dateKey of sortedDates) {
+    if (isQualified(historyByDate[dateKey])) {
+      if (prevDate && shiftDateKey(prevDate, 1) === dateKey) {
+        running++;
+      } else {
+        running = 1;
+      }
+      if (running > best) best = running;
+      prevDate = dateKey;
+    } else {
+      running = 0;
+      prevDate = null;
+    }
+  }
+
+  best = Math.max(best, current);
+  return { current, best };
+}
+
+export function formatFocusDuration(totalSeconds: number): string {
+  const hrs = Math.floor(totalSeconds / 3600);
+  const mins = Math.floor((totalSeconds % 3600) / 60);
+  const secs = totalSeconds % 60;
+  return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function formatShortHoursMinutes(totalSeconds: number): string {
+  const hrs = Math.floor(totalSeconds / 3600);
+  const mins = Math.floor((totalSeconds % 3600) / 60);
+  if (hrs === 0) return `${mins}m`;
+  return `${hrs}h ${mins}m`;
+}

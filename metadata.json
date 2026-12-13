@@ -1,0 +1,6 @@
+{
+  "name": "Daymark",
+  "description": "A local-first daily routine, task, weekly goal, and reflection tracker with automatic day rollover, skip justifications, and progress history.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
