@@ -1,5 +1,15 @@
 import { FormEvent, useState } from 'react';
-import { Briefcase, CalendarDays, Eye, EyeOff, Plus, Repeat, RotateCcw, Trash2 } from 'lucide-react';
+import {
+  Briefcase,
+  CalendarDays,
+  Eye,
+  EyeOff,
+  MessageSquare,
+  Plus,
+  Repeat,
+  RotateCcw,
+  Trash2,
+} from 'lucide-react';
 import {
   OneOffTask,
   Priority,
@@ -9,6 +19,8 @@ import {
 } from '../types/tracker';
 import { formatFullDate, shiftDateKey } from '../utils/date';
 import { getEffectiveRecurringTask } from '../utils/storage';
+import { CommentsThread } from './CommentsThread';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface DayOverridesViewProps {
   todayKey: string;
@@ -28,6 +40,10 @@ interface DayOverridesViewProps {
     override: Partial<RecurringDayOverride> | null
   ) => void;
   onDeleteOneOff: (taskId: string) => void;
+  onAddOneOffComment: (taskId: string, text: string) => void;
+  onEditOneOffComment: (taskId: string, commentId: string, text: string) => void;
+  onDeleteOneOffComment: (taskId: string, commentId: string) => void;
+  onDeleteDay: (dateKey: string) => void;
 }
 
 export function DayOverridesView({
@@ -39,11 +55,17 @@ export function DayOverridesView({
   onAddScheduledOneOff,
   onSetRecurringDayOverride,
   onDeleteOneOff,
+  onAddOneOffComment,
+  onEditOneOffComment,
+  onDeleteOneOffComment,
+  onDeleteDay,
 }: DayOverridesViewProps) {
   const [selectedDate, setSelectedDate] = useState<string>(todayKey);
   const [newTitle, setNewTitle] = useState('');
   const [newPriority, setNewPriority] = useState<Priority>('medium');
   const [newCategory, setNewCategory] = useState<TaskCategory>('general');
+  const [commentTaskId, setCommentTaskId] = useState<string | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const [editingOverrideTaskId, setEditingOverrideTaskId] = useState<string | null>(null);
   const [overrideTitle, setOverrideTitle] = useState('');
@@ -82,6 +104,17 @@ export function DayOverridesView({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => setSelectedDate(shiftDateKey(todayKey, -1))}
+            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+              selectedDate === shiftDateKey(todayKey, -1)
+                ? 'border-[#0D8EFF] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+            }`}
+          >
+            Yesterday
+          </button>
+          <button
+            type="button"
             onClick={() => setSelectedDate(todayKey)}
             className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
               selectedDate === todayKey
@@ -109,6 +142,15 @@ export function DayOverridesView({
             onChange={(e) => setSelectedDate(e.target.value || todayKey)}
             className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
           />
+          <button
+            type="button"
+            onClick={() => setConfirmDeleteOpen(true)}
+            title={`Remove all tasks, overrides, and logs for ${selectedDate}`}
+            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50/70 px-3 py-1.5 text-xs font-medium text-red-700 transition-colors hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-950/70"
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Remove Day</span>
+          </button>
         </div>
       </div>
 
@@ -169,34 +211,63 @@ export function DayOverridesView({
               </p>
             ) : (
               dateOneOffs.map((t) => (
-                <div key={t.id} className="flex items-center justify-between gap-3 py-3">
-                  <div className="min-w-0">
-                    <p
-                      className={`text-sm font-medium text-slate-900 dark:text-slate-100 transition-[filter] duration-150 ${
-                        privacyBlur ? 'blur-[5px] select-none' : ''
-                      }`}
-                    >
-                      {t.title}
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      {t.category === 'client' && (
-                        <span className="inline-flex items-center gap-1 font-medium text-sky-700 dark:text-sky-400 mr-1.5">
-                          <Briefcase className="h-3 w-3" aria-hidden="true" />
-                          Client ·
+                <div key={t.id} className="py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p
+                        className={`text-sm font-medium text-slate-900 dark:text-slate-100 transition-[filter] duration-150 ${
+                          privacyBlur ? 'blur-[5px] select-none' : ''
+                        }`}
+                      >
+                        {t.title}
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        {t.category === 'client' && (
+                          <span className="inline-flex items-center gap-1 font-medium text-sky-700 dark:text-sky-400 mr-1.5">
+                            <Briefcase className="h-3 w-3" aria-hidden="true" />
+                            Client ·
+                          </span>
+                        )}
+                        {t.priority.charAt(0).toUpperCase() + t.priority.slice(1)} priority · Status:{' '}
+                        {t.status}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setCommentTaskId((cur) => (cur === t.id ? null : t.id))}
+                        aria-label={`Comment on "${t.title}"`}
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+                          commentTaskId === t.id || (t.comments?.length ?? 0) > 0
+                            ? 'bg-sky-50 text-[#0D8EFF] dark:bg-sky-950/50 dark:text-sky-300'
+                            : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          Comment{t.comments && t.comments.length > 0 ? ` (${t.comments.length})` : ''}
                         </span>
-                      )}
-                      {t.priority.charAt(0).toUpperCase() + t.priority.slice(1)} priority · Status:{' '}
-                      {t.status}
-                    </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteOneOff(t.id)}
+                        aria-label={`Delete "${t.title}"`}
+                        className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/50 dark:hover:text-red-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteOneOff(t.id)}
-                    aria-label={`Delete "${t.title}"`}
-                    className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/50 dark:hover:text-red-400"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <CommentsThread
+                    comments={t.comments}
+                    composerOpen={commentTaskId === t.id}
+                    privacyBlur={privacyBlur}
+                    placeholder="Add notes or details for this scheduled task..."
+                    onCloseComposer={() => setCommentTaskId(null)}
+                    onAddComment={(text) => onAddOneOffComment(t.id, text)}
+                    onEditComment={(commentId, text) => onEditOneOffComment(t.id, commentId, text)}
+                    onDeleteComment={(commentId) => onDeleteOneOffComment(t.id, commentId)}
+                  />
                 </div>
               ))
             )}
@@ -358,6 +429,19 @@ export function DayOverridesView({
           </div>
         </section>
       </div>
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title={`Remove all data for ${selectedDate}?`}
+        description="This permanently deletes scheduled one-off tasks, day overrides, notes, hydration counts, and history logs for this date. Recurring daily templates are kept."
+        confirmLabel="Remove Day"
+        variant="danger"
+        onConfirm={() => {
+          onDeleteDay(selectedDate);
+          setConfirmDeleteOpen(false);
+        }}
+        onCancel={() => setConfirmDeleteOpen(false)}
+      />
     </div>
   );
 }

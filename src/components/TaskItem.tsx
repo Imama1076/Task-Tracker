@@ -9,6 +9,7 @@ import {
   Clock,
   Edit3,
   EyeOff,
+  MessageSquare,
   MessageSquareWarning,
   Minus,
   Pause,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react';
 import { Priority, TaskCategory, TaskType, UnifiedTaskView } from '../types/tracker';
 import { formatFocusDuration } from '../utils/storage';
+import { CommentsThread } from './CommentsThread';
 
 interface TaskItemProps {
   task: UnifiedTaskView;
@@ -37,6 +39,9 @@ interface TaskItemProps {
   onSetTaskTargetMinutes: (task: UnifiedTaskView, targetMinutes?: number) => void;
   onSaveAlternative: (task: UnifiedTaskView, alternativeText: string) => void;
   onSaveJustification: (task: UnifiedTaskView, justification: string) => void;
+  onAddComment: (task: UnifiedTaskView, text: string) => void;
+  onEditComment: (task: UnifiedTaskView, commentId: string, text: string) => void;
+  onDeleteComment: (task: UnifiedTaskView, commentId: string) => void;
   onRestoreActive: (task: UnifiedTaskView) => void;
   onUpdateTask: (
     task: UnifiedTaskView,
@@ -94,12 +99,16 @@ export function TaskItem({
   onSetTaskTargetMinutes,
   onSaveAlternative,
   onSaveJustification,
+  onAddComment,
+  onEditComment,
+  onDeleteComment,
   onRestoreActive,
   onUpdateTask,
   onHideRecurringForToday,
   onDeleteTask,
 }: TaskItemProps) {
   const [isExpanded, setIsExpanded] = useState(false);
+  const [commentComposerOpen, setCommentComposerOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editTitle, setEditTitle] = useState(task.title);
   const [editPriority, setEditPriority] = useState<Priority>(task.priority);
@@ -551,6 +560,17 @@ export function TaskItem({
                   </div>
                 </div>
               )}
+
+              <CommentsThread
+                comments={task.comments}
+                composerOpen={commentComposerOpen}
+                privacyBlur={privacyBlur}
+                placeholder="Write what you did for this task, extra notes, or follow-up details..."
+                onCloseComposer={() => setCommentComposerOpen(false)}
+                onAddComment={(text) => onAddComment(task, text)}
+                onEditComment={(commentId, text) => onEditComment(task, commentId, text)}
+                onDeleteComment={(commentId) => onDeleteComment(task, commentId)}
+              />
             </>
           )}
         </div>
@@ -558,6 +578,22 @@ export function TaskItem({
         {/* Row Action Buttons */}
         {!isEditing && (
           <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setCommentComposerOpen((v) => !v)}
+              title="Add a comment or note on what you did"
+              aria-label={`Comment on "${task.title}"`}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                commentComposerOpen || (task.comments?.length ?? 0) > 0
+                  ? 'bg-sky-50 text-[#0D8EFF] dark:bg-sky-950/50 dark:text-sky-300'
+                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden md:inline">
+                Comment{task.comments && task.comments.length > 0 ? ` (${task.comments.length})` : ''}
+              </span>
+            </button>
             {/* Quick Task Timer Play/Pause */}
             <button
               type="button"

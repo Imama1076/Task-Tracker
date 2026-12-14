@@ -41,6 +41,13 @@ export type TypeFilter = 'all' | 'recurring' | 'one-off' | 'client';
 export type PriorityFilter = 'all' | Priority;
 export type SortOption = 'priority' | 'status' | 'created';
 
+export interface TaskComment {
+  id: string;
+  text: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface RecurringTask {
   id: string;
   title: string;
@@ -54,6 +61,7 @@ export interface RecurringTask {
   completedAt?: string;
   alternativeText?: string;
   justification?: string;
+  comments?: TaskComment[];
   deferredByTaskId?: string;
   updatedAt?: string;
 }
@@ -85,6 +93,7 @@ export interface OneOffTask {
   completedAt?: string;
   alternativeText?: string;
   justification?: string;
+  comments?: TaskComment[];
   deferredByTaskId?: string;
   archived?: boolean;
 }
@@ -100,6 +109,7 @@ export interface WeeklyGoal {
   status: WeeklyGoalStatus;
   alternativeText?: string;
   justification?: string;
+  comments?: TaskComment[];
   createdAt: string;
   completedAt?: string;
 }
@@ -133,6 +143,7 @@ export interface DailyHistoryTaskSnapshot {
   timeSpentSeconds: number;
   alternativeText?: string;
   justification?: string;
+  comments?: TaskComment[];
 }
 
 export interface DailyHistoryEntry {
@@ -189,6 +200,7 @@ export interface UnifiedTaskView {
   completedAt?: string;
   alternativeText?: string;
   justification?: string;
+  comments?: TaskComment[];
   deferredByTaskId?: string;
   hasTodayOverride?: boolean;
 }

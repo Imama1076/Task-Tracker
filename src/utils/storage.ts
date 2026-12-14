@@ -7,6 +7,7 @@ import {
   OneOffTask,
   RecurringDayOverride,
   RecurringTask,
+  TaskComment,
 } from '../types/tracker';
 import { getLocalDateKey, getWeekStartKey, shiftDateKey } from './date';
 
@@ -23,6 +24,24 @@ function isSafeDateKey(key: string): boolean {
 function clampText(value: unknown, maxLen: number): string {
   if (typeof value !== 'string') return '';
   return value.trim().slice(0, maxLen);
+}
+
+function sanitizeComments(raw: unknown): TaskComment[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const cleaned: TaskComment[] = raw
+    .slice(0, 50)
+    .filter((c) => c && typeof c === 'object' && typeof c.text === 'string' && c.text.trim())
+    .map((c) => ({
+      id:
+        typeof c.id === 'string' && !FORBIDDEN_KEYS.has(c.id)
+          ? c.id.slice(0, 64)
+          : createId('cmt'),
+      text: clampText(c.text, 2000),
+      createdAt:
+        typeof c.createdAt === 'string' ? c.createdAt.slice(0, 40) : new Date().toISOString(),
+      updatedAt: typeof c.updatedAt === 'string' ? c.updatedAt.slice(0, 40) : undefined,
+    }));
+  return cleaned.length > 0 ? cleaned : undefined;
 }
 
 export async function hashPasscode(passcode: string, saltHex: string): Promise<string> {
@@ -96,6 +115,7 @@ export function buildDailySnapshot(
       timeSpentSeconds: t.timeSpentSeconds ?? 0,
       alternativeText: t.alternativeText,
       justification: t.justification,
+      comments: t.comments,
     })),
     ...dueOneOffs.map((t) => ({
       id: t.id,
@@ -107,6 +127,7 @@ export function buildDailySnapshot(
       timeSpentSeconds: t.timeSpentSeconds ?? 0,
       alternativeText: t.alternativeText,
       justification: t.justification,
+      comments: t.comments,
     })),
   ];
 
@@ -204,6 +225,7 @@ export function applyDateRollover(
       completedAt: undefined,
       alternativeText: undefined,
       justification: undefined,
+      comments: undefined,
       deferredByTaskId: undefined,
       updatedAt: undefined,
     }));
@@ -377,6 +399,7 @@ export function normalizeImportedState(raw: unknown): AppState {
           completedAt: typeof t.completedAt === 'string' ? t.completedAt.slice(0, 40) : undefined,
           alternativeText: t.alternativeText ? clampText(t.alternativeText, 2000) : undefined,
           justification: t.justification ? clampText(t.justification, 2000) : undefined,
+          comments: sanitizeComments(t.comments),
           deferredByTaskId: typeof t.deferredByTaskId === 'string' ? t.deferredByTaskId.slice(0, 64) : undefined,
           updatedAt: typeof t.updatedAt === 'string' ? t.updatedAt.slice(0, 40) : undefined,
         }))
@@ -414,6 +437,7 @@ export function normalizeImportedState(raw: unknown): AppState {
           completedAt: typeof t.completedAt === 'string' ? t.completedAt.slice(0, 40) : undefined,
           alternativeText: t.alternativeText ? clampText(t.alternativeText, 2000) : undefined,
           justification: t.justification ? clampText(t.justification, 2000) : undefined,
+          comments: sanitizeComments(t.comments),
           deferredByTaskId: typeof t.deferredByTaskId === 'string' ? t.deferredByTaskId.slice(0, 64) : undefined,
           archived: Boolean(t.archived),
         }))
@@ -446,6 +470,7 @@ export function normalizeImportedState(raw: unknown): AppState {
               : ('active' as const),
           alternativeText: g.alternativeText ? clampText(g.alternativeText, 2000) : undefined,
           justification: g.justification ? clampText(g.justification, 2000) : undefined,
+          comments: sanitizeComments(g.comments),
           createdAt: typeof g.createdAt === 'string' ? g.createdAt.slice(0, 40) : new Date().toISOString(),
           completedAt: typeof g.completedAt === 'string' ? g.completedAt.slice(0, 40) : undefined,
         }))
@@ -561,6 +586,7 @@ export function normalizeImportedState(raw: unknown): AppState {
                 : 0,
             alternativeText: t.alternativeText ? clampText(t.alternativeText, 2000) : undefined,
             justification: t.justification ? clampText(t.justification, 2000) : undefined,
+            comments: sanitizeComments(t.comments),
           })),
       };
     }

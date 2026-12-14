@@ -14,6 +14,7 @@ interface TaskComposerModalProps {
     category: TaskCategory;
     scheduledDate: string;
     targetMinutes?: number;
+    initialComment?: string;
     autoAdjustLowerTasks: boolean;
   }) => void;
 }
@@ -31,6 +32,7 @@ export function TaskComposerModal({
   const [scheduledDate, setScheduledDate] = useState(defaultDate);
   const [targetMinutes, setTargetMinutes] = useState<string>('');
   const [customMinutes, setCustomMinutes] = useState<string>('25');
+  const [initialComment, setInitialComment] = useState('');
   const [autoAdjustLowerTasks, setAutoAdjustLowerTasks] = useState(false);
   const [error, setError] = useState('');
 
@@ -40,6 +42,7 @@ export function TaskComposerModal({
     setScheduledDate(defaultDate);
     setTargetMinutes('');
     setCustomMinutes('25');
+    setInitialComment('');
     setAutoAdjustLowerTasks(false);
     setError('');
     const handleKey = (e: KeyboardEvent) => {
@@ -73,6 +76,7 @@ export function TaskComposerModal({
       category,
       scheduledDate,
       targetMinutes: resolvedTarget,
+      initialComment: initialComment.trim() || undefined,
       autoAdjustLowerTasks: showClientAdjustOption ? autoAdjustLowerTasks : false,
     });
     onClose();
@@ -312,6 +316,24 @@ export function TaskComposerModal({
                   </span>
                 </label>
               )}
+
+              {/* Optional Initial Comment */}
+              <div>
+                <label
+                  htmlFor="modal-task-comment"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Comment / details (optional)
+                </label>
+                <textarea
+                  id="modal-task-comment"
+                  rows={2}
+                  value={initialComment}
+                  onChange={(e) => setInitialComment(e.target.value)}
+                  placeholder="Write what you did, notes, or details for this task..."
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0D8EFF] focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                />
+              </div>
 
               <div className="flex items-center justify-end gap-3 pt-2">
                 <button

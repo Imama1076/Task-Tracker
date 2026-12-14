@@ -2,10 +2,12 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Briefcase,
+  Calendar,
   CheckCircle2,
   Plus,
   Repeat,
   Search,
+  Trash2,
 } from 'lucide-react';
 import { BackupSettingsView } from './components/BackupSettingsView';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -286,6 +288,7 @@ export default function App() {
         completedAt: t.completedAt,
         alternativeText: t.alternativeText,
         justification: t.justification,
+        comments: t.comments,
         deferredByTaskId: t.deferredByTaskId,
         hasTodayOverride: t.hasTodayOverride,
       }));
@@ -306,6 +309,7 @@ export default function App() {
         completedAt: t.completedAt,
         alternativeText: t.alternativeText,
         justification: t.justification,
+        comments: t.comments,
         deferredByTaskId: t.deferredByTaskId,
       }));
 
@@ -351,7 +355,12 @@ export default function App() {
         )
           return false;
         if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
-        if (query && !t.title.toLowerCase().includes(query)) return false;
+        if (
+          query &&
+          !t.title.toLowerCase().includes(query) &&
+          !t.comments?.some((c) => c.text.toLowerCase().includes(query))
+        )
+          return false;
         return true;
       })
       .sort((a, b) => {
@@ -618,10 +627,14 @@ export default function App() {
     category: TaskCategory;
     scheduledDate: string;
     targetMinutes?: number;
+    initialComment?: string;
     autoAdjustLowerTasks?: boolean;
   }) => {
     const nowIso = new Date().toISOString();
     const newId = createId(payload.type === 'recurring' ? 'rec' : 'todo');
+    const initialComments = payload.initialComment?.trim()
+      ? [{ id: createId('cmt'), text: payload.initialComment.trim(), createdAt: nowIso }]
+      : undefined;
     const shouldAutoAdjust =
       (payload.autoAdjustLowerTasks || state.settings.autoAdjustForClientPriority) &&
       payload.priority === 'high' &&
@@ -680,6 +693,7 @@ export default function App() {
               status: 'active',
               timeSpentSeconds: 0,
               targetMinutes: payload.targetMinutes,
+              comments: initialComments,
             },
           ],
           oneOffTasks: prev.oneOffTasks.map(maybeDeferOneOff),
@@ -702,6 +716,7 @@ export default function App() {
             status: 'active',
             timeSpentSeconds: 0,
             targetMinutes: payload.targetMinutes,
+            comments: initialComments,
           },
         ],
       };
@@ -978,6 +993,7 @@ export default function App() {
               completedAt: source.completedAt,
               alternativeText: source.alternativeText,
               justification: source.justification,
+              comments: source.comments,
             },
           ],
         };
@@ -1002,11 +1018,234 @@ export default function App() {
             completedAt: sourceOneOff.completedAt,
             alternativeText: sourceOneOff.alternativeText,
             justification: sourceOneOff.justification,
+            comments: sourceOneOff.comments,
           },
         ],
       };
     });
     showToast('Task updated.');
+  };
+
+  // Per-task comment handlers
+  const handleAddTaskComment = (
+    taskId: string,
+    taskType: TaskType,
+    text: string
+  ) => {
+    const cleaned = text.trim();
+    if (!cleaned) return;
+    const nowIso = new Date().toISOString();
+    const newComment = { id: createId('cmt'), text: cleaned, createdAt: nowIso };
+    updateStateWithSnapshot((prev) => {
+      const append = <T extends { id: string; comments?: AppState['recurringTasks'][number]['comments'] }>(
+        t: T
+      ) =>
+        t.id === taskId ? { ...t, comments: [...(t.comments ?? []), newComment] } : t;
+      return taskType === 'recurring'
+        ? { ...prev, recurringTasks: prev.recurringTasks.map(append) }
+        : { ...prev, oneOffTasks: prev.oneOffTasks.map(append) };
+    });
+    showToast('Comment added.');
+  };
+
+  const handleEditTaskComment = (
+    taskId: string,
+    taskType: TaskType,
+    commentId: string,
+    text: string
+  ) => {
+    const cleaned = text.trim();
+    if (!cleaned) return;
+    const nowIso = new Date().toISOString();
+    updateStateWithSnapshot((prev) => {
+      const patch = <T extends { id: string; comments?: AppState['recurringTasks'][number]['comments'] }>(
+        t: T
+      ) =>
+        t.id === taskId
+          ? {
+              ...t,
+              comments: (t.comments ?? []).map((c) =>
+                c.id === commentId ? { ...c, text: cleaned, updatedAt: nowIso } : c
+              ),
+            }
+          : t;
+      return taskType === 'recurring'
+        ? { ...prev, recurringTasks: prev.recurringTasks.map(patch) }
+        : { ...prev, oneOffTasks: prev.oneOffTasks.map(patch) };
+    });
+    showToast('Comment updated.');
+  };
+
+  const handleDeleteTaskComment = (
+    taskId: string,
+    taskType: TaskType,
+    commentId: string
+  ) => {
+    updateStateWithSnapshot((prev) => {
+      const remove = <T extends { id: string; comments?: AppState['recurringTasks'][number]['comments'] }>(
+        t: T
+      ) => {
+        if (t.id !== taskId) return t;
+        const remaining = (t.comments ?? []).filter((c) => c.id !== commentId);
+        return { ...t, comments: remaining.length > 0 ? remaining : undefined };
+      };
+      return taskType === 'recurring'
+        ? { ...prev, recurringTasks: prev.recurringTasks.map(remove) }
+        : { ...prev, oneOffTasks: prev.oneOffTasks.map(remove) };
+    });
+    showToast('Comment deleted.');
+  };
+
+  // Weekly goal comment handlers
+  const handleAddGoalComment = (goalId: string, text: string) => {
+    const cleaned = text.trim();
+    if (!cleaned) return;
+    const nowIso = new Date().toISOString();
+    const newComment = { id: createId('cmt'), text: cleaned, createdAt: nowIso };
+    setState((prev) => ({
+      ...prev,
+      weeklyGoals: prev.weeklyGoals.map((g) =>
+        g.id === goalId ? { ...g, comments: [...(g.comments ?? []), newComment] } : g
+      ),
+    }));
+    showToast('Comment added to weekly goal.');
+  };
+
+  const handleEditGoalComment = (goalId: string, commentId: string, text: string) => {
+    const cleaned = text.trim();
+    if (!cleaned) return;
+    const nowIso = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      weeklyGoals: prev.weeklyGoals.map((g) =>
+        g.id === goalId
+          ? {
+              ...g,
+              comments: (g.comments ?? []).map((c) =>
+                c.id === commentId ? { ...c, text: cleaned, updatedAt: nowIso } : c
+              ),
+            }
+          : g
+      ),
+    }));
+    showToast('Comment updated.');
+  };
+
+  const handleDeleteGoalComment = (goalId: string, commentId: string) => {
+    setState((prev) => ({
+      ...prev,
+      weeklyGoals: prev.weeklyGoals.map((g) => {
+        if (g.id !== goalId) return g;
+        const remaining = (g.comments ?? []).filter((c) => c.id !== commentId);
+        return { ...g, comments: remaining.length > 0 ? remaining : undefined };
+      }),
+    }));
+    showToast('Comment deleted.');
+  };
+
+  // History log comment handlers (syncs with live tasks if editing todayKey)
+  const handleAddHistoryTaskComment = (dateKey: string, taskId: string, text: string) => {
+    const entry = state.historyByDate[dateKey];
+    const snapTask = entry?.tasks.find((t) => t.id === taskId);
+    if (dateKey === todayKey && snapTask) {
+      handleAddTaskComment(taskId, snapTask.type, text);
+      return;
+    }
+    const cleaned = text.trim();
+    if (!cleaned || !entry) return;
+    const nowIso = new Date().toISOString();
+    const newComment = { id: createId('cmt'), text: cleaned, createdAt: nowIso };
+    setState((prev) => {
+      const target = prev.historyByDate[dateKey];
+      if (!target) return prev;
+      return {
+        ...prev,
+        historyByDate: {
+          ...prev.historyByDate,
+          [dateKey]: {
+            ...target,
+            tasks: target.tasks.map((t) =>
+              t.id === taskId ? { ...t, comments: [...(t.comments ?? []), newComment] } : t
+            ),
+          },
+        },
+      };
+    });
+    showToast('Comment added.');
+  };
+
+  const handleEditHistoryTaskComment = (
+    dateKey: string,
+    taskId: string,
+    commentId: string,
+    text: string
+  ) => {
+    const entry = state.historyByDate[dateKey];
+    const snapTask = entry?.tasks.find((t) => t.id === taskId);
+    if (dateKey === todayKey && snapTask) {
+      handleEditTaskComment(taskId, snapTask.type, commentId, text);
+      return;
+    }
+    const cleaned = text.trim();
+    if (!cleaned || !entry) return;
+    const nowIso = new Date().toISOString();
+    setState((prev) => {
+      const target = prev.historyByDate[dateKey];
+      if (!target) return prev;
+      return {
+        ...prev,
+        historyByDate: {
+          ...prev.historyByDate,
+          [dateKey]: {
+            ...target,
+            tasks: target.tasks.map((t) =>
+              t.id === taskId
+                ? {
+                    ...t,
+                    comments: (t.comments ?? []).map((c) =>
+                      c.id === commentId ? { ...c, text: cleaned, updatedAt: nowIso } : c
+                    ),
+                  }
+                : t
+            ),
+          },
+        },
+      };
+    });
+    showToast('Comment updated.');
+  };
+
+  const handleDeleteHistoryTaskComment = (
+    dateKey: string,
+    taskId: string,
+    commentId: string
+  ) => {
+    const entry = state.historyByDate[dateKey];
+    const snapTask = entry?.tasks.find((t) => t.id === taskId);
+    if (dateKey === todayKey && snapTask) {
+      handleDeleteTaskComment(taskId, snapTask.type, commentId);
+      return;
+    }
+    if (!entry) return;
+    setState((prev) => {
+      const target = prev.historyByDate[dateKey];
+      if (!target) return prev;
+      return {
+        ...prev,
+        historyByDate: {
+          ...prev.historyByDate,
+          [dateKey]: {
+            ...target,
+            tasks: target.tasks.map((t) => {
+              if (t.id !== taskId) return t;
+              const remaining = (t.comments ?? []).filter((c) => c.id !== commentId);
+              return { ...t, comments: remaining.length > 0 ? remaining : undefined };
+            }),
+          },
+        },
+      };
+    });
+    showToast('Comment deleted.');
   };
 
   const handleHideRecurringForToday = (task: UnifiedTaskView) => {
@@ -1044,6 +1283,7 @@ export default function App() {
         completedAt: undefined,
         alternativeText: undefined,
         justification: undefined,
+        comments: undefined,
         deferredByTaskId: undefined,
       })),
     }));
@@ -1058,6 +1298,104 @@ export default function App() {
       ),
     }));
     showToast('Finished one-off tasks archived.');
+  };
+
+  const handleDeleteDay = (dateKey: string) => {
+    setState((prev) => {
+      const nextHistory = { ...prev.historyByDate };
+      delete nextHistory[dateKey];
+      const nextNotes = { ...prev.notesByDate };
+      delete nextNotes[dateKey];
+      const nextWater = { ...prev.waterByDate };
+      delete nextWater[dateKey];
+      const nextFocus = { ...prev.focusSecondsByDate };
+      delete nextFocus[dateKey];
+      const nextOverrides = { ...prev.recurringOverridesByDate };
+      delete nextOverrides[dateKey];
+
+      const removedTaskIds = new Set(
+        prev.oneOffTasks.filter((t) => t.scheduledDate === dateKey).map((t) => t.id)
+      );
+      const nextOneOffs = prev.oneOffTasks.filter((t) => t.scheduledDate !== dateKey);
+
+      const isRemovingToday = dateKey === prev.lastActiveDate;
+      const nextRecurring = isRemovingToday
+        ? prev.recurringTasks.map((t) => ({
+            ...t,
+            status: 'active' as const,
+            timeSpentSeconds: 0,
+            completedAt: undefined,
+            alternativeText: undefined,
+            justification: undefined,
+            comments: undefined,
+            deferredByTaskId: undefined,
+          }))
+        : prev.recurringTasks;
+
+      const stopTimer =
+        isRemovingToday ||
+        (prev.activeTaskTimer && removedTaskIds.has(prev.activeTaskTimer.taskId))
+          ? null
+          : prev.activeTaskTimer;
+
+      if (stopTimer === null && isRemovingToday) {
+        setGeneralTimerRunning(false);
+      }
+
+      if (!isRemovingToday && nextHistory[prev.lastActiveDate]) {
+        nextHistory[prev.lastActiveDate] = buildDailySnapshot(
+          prev.lastActiveDate,
+          nextRecurring,
+          nextOneOffs,
+          nextOverrides,
+          nextFocus[prev.lastActiveDate] ?? 0
+        );
+      }
+
+      return {
+        ...prev,
+        activeTaskTimer: stopTimer,
+        recurringTasks: nextRecurring,
+        oneOffTasks: nextOneOffs,
+        recurringOverridesByDate: nextOverrides,
+        notesByDate: nextNotes,
+        waterByDate: nextWater,
+        focusSecondsByDate: nextFocus,
+        historyByDate: nextHistory,
+      };
+    });
+    showToast(`Removed all data for ${dateKey}.`);
+  };
+
+  const handleClearOverdueOneOffs = () => {
+    updateStateWithSnapshot((prev) => {
+      const overdueIds = new Set(
+        prev.oneOffTasks
+          .filter((t) => !t.archived && t.scheduledDate < prev.lastActiveDate)
+          .map((t) => t.id)
+      );
+      return {
+        ...prev,
+        activeTaskTimer:
+          prev.activeTaskTimer && overdueIds.has(prev.activeTaskTimer.taskId)
+            ? null
+            : prev.activeTaskTimer,
+        oneOffTasks: prev.oneOffTasks.filter((t) => !overdueIds.has(t.id)),
+      };
+    });
+    showToast('Removed tasks from previous days.');
+  };
+
+  const handleMoveOverdueToToday = () => {
+    updateStateWithSnapshot((prev) => ({
+      ...prev,
+      oneOffTasks: prev.oneOffTasks.map((t) =>
+        !t.archived && t.scheduledDate < prev.lastActiveDate
+          ? { ...t, scheduledDate: prev.lastActiveDate }
+          : t
+      ),
+    }));
+    showToast('Previous day tasks moved to today.');
   };
 
   // Notes & Water handlers
@@ -1298,9 +1636,57 @@ export default function App() {
 
   const primaryClientTask = activeHighClientTasks[0];
   const anyTimerRunning = Boolean(state.activeTaskTimer) || generalTimerRunning;
+  const overduePastTasks = useMemo(
+    () => unifiedTasks.filter((t) => t.type === 'one-off' && t.scheduledDate && t.scheduledDate < todayKey),
+    [unifiedTasks, todayKey]
+  );
 
   const renderChecklistWorkspace = () => (
     <div className="space-y-4">
+      {/* Carried-Over Past Day Tasks Banner */}
+      <AnimatePresence>
+        {overduePastTasks.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100"
+          >
+            <div className="flex items-start gap-2.5">
+              <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">
+                  {overduePastTasks.length}{' '}
+                  {overduePastTasks.length === 1 ? 'task' : 'tasks'} carried over from previous days
+                </p>
+                <p className="mt-0.5 text-amber-800 dark:text-amber-300">
+                  Remove old day tasks quickly or move them into today&apos;s list.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleMoveOverdueToToday}
+                className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200"
+              >
+                Move to Today
+              </button>
+              <button
+                type="button"
+                onClick={handleClearOverdueOneOffs}
+                className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-red-700"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Remove Past Tasks</span>
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Dynamic High-Priority Client Work Adjustment Banner */}
       <AnimatePresence>
         {primaryClientTask && adjustableLowerTasks.length > 0 && (
@@ -1574,6 +1960,13 @@ export default function App() {
                 onSetTaskTargetMinutes={handleSetTaskTargetMinutes}
                 onSaveAlternative={handleSaveAlternative}
                 onSaveJustification={handleSaveJustification}
+                onAddComment={(t, text) => handleAddTaskComment(t.id, t.type, text)}
+                onEditComment={(t, commentId, text) =>
+                  handleEditTaskComment(t.id, t.type, commentId, text)
+                }
+                onDeleteComment={(t, commentId) =>
+                  handleDeleteTaskComment(t.id, t.type, commentId)
+                }
                 onRestoreActive={handleRestoreActive}
                 onUpdateTask={handleUpdateTask}
                 onHideRecurringForToday={handleHideRecurringForToday}
@@ -1706,6 +2099,9 @@ export default function App() {
               onMarkAchieved={handleMarkWeeklyAchieved}
               onMarkAlternative={handleMarkWeeklyAlternative}
               onMarkMissedWithJustification={handleMarkWeeklyMissed}
+              onAddGoalComment={handleAddGoalComment}
+              onEditGoalComment={handleEditGoalComment}
+              onDeleteGoalComment={handleDeleteGoalComment}
               onReopenGoal={handleReopenWeeklyGoal}
               onEditGoal={handleEditWeeklyGoal}
               onDeleteGoal={handleDeleteWeeklyGoal}
@@ -1731,6 +2127,16 @@ export default function App() {
                 }));
                 showToast('Scheduled task deleted.');
               }}
+              onAddOneOffComment={(taskId, text) =>
+                handleAddTaskComment(taskId, 'one-off', text)
+              }
+              onEditOneOffComment={(taskId, commentId, text) =>
+                handleEditTaskComment(taskId, 'one-off', commentId, text)
+              }
+              onDeleteOneOffComment={(taskId, commentId) =>
+                handleDeleteTaskComment(taskId, 'one-off', commentId)
+              }
+              onDeleteDay={handleDeleteDay}
             />
           )}
 
@@ -1741,6 +2147,10 @@ export default function App() {
               notesByDate={state.notesByDate}
               streak={streak}
               privacyBlur={state.settings.privacyBlur}
+              onAddHistoryTaskComment={handleAddHistoryTaskComment}
+              onEditHistoryTaskComment={handleEditHistoryTaskComment}
+              onDeleteHistoryTaskComment={handleDeleteHistoryTaskComment}
+              onDeleteDay={handleDeleteDay}
             />
           )}
 

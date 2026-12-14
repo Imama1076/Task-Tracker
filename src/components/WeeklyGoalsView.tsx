@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Edit3,
+  MessageSquare,
   MessageSquareWarning,
   Minus,
   Plus,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Priority, TaskCategory, WeeklyGoal } from '../types/tracker';
 import { getWeekRangeLabel, getWeekStartKey, shiftWeekStartKey } from '../utils/date';
+import { CommentsThread } from './CommentsThread';
 
 interface WeeklyGoalsViewProps {
   currentWeekStart: string;
@@ -34,6 +36,9 @@ interface WeeklyGoalsViewProps {
   onMarkAchieved: (goalId: string) => void;
   onMarkAlternative: (goalId: string, alternativeText: string) => void;
   onMarkMissedWithJustification: (goalId: string, justification: string) => void;
+  onAddGoalComment: (goalId: string, text: string) => void;
+  onEditGoalComment: (goalId: string, commentId: string, text: string) => void;
+  onDeleteGoalComment: (goalId: string, commentId: string) => void;
   onReopenGoal: (goalId: string) => void;
   onEditGoal: (
     goalId: string,
@@ -65,6 +70,9 @@ export function WeeklyGoalsView({
   onMarkAchieved,
   onMarkAlternative,
   onMarkMissedWithJustification,
+  onAddGoalComment,
+  onEditGoalComment,
+  onDeleteGoalComment,
   onReopenGoal,
   onEditGoal,
   onDeleteGoal,
@@ -81,6 +89,7 @@ export function WeeklyGoalsView({
   const [drawerMode, setDrawerMode] = useState<'alternative' | 'justify'>('justify');
   const [drawerText, setDrawerText] = useState('');
   const [drawerError, setDrawerError] = useState('');
+  const [commentGoalId, setCommentGoalId] = useState<string | null>(null);
 
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
@@ -477,6 +486,27 @@ export function WeeklyGoalsView({
                         <div className="flex shrink-0 items-center gap-1">
                           <button
                             type="button"
+                            onClick={() =>
+                              setCommentGoalId((cur) => (cur === goal.id ? null : goal.id))
+                            }
+                            aria-label={`Comment on goal "${goal.title}"`}
+                            title="Add a comment or progress note"
+                            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+                              commentGoalId === goal.id || (goal.comments?.length ?? 0) > 0
+                                ? 'bg-sky-50 text-[#0D8EFF] dark:bg-sky-950/50 dark:text-sky-300'
+                                : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+                            }`}
+                          >
+                            <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span className="hidden sm:inline">
+                              Comment
+                              {goal.comments && goal.comments.length > 0
+                                ? ` (${goal.comments.length})`
+                                : ''}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => {
                               setDrawerGoalId(null);
                               setEditingGoalId(goal.id);
@@ -623,6 +653,21 @@ export function WeeklyGoalsView({
                           </div>
                         </div>
                       )}
+
+                      <CommentsThread
+                        comments={goal.comments}
+                        composerOpen={commentGoalId === goal.id}
+                        privacyBlur={privacyBlur}
+                        placeholder="Write what you accomplished or notes for this weekly goal..."
+                        onCloseComposer={() => setCommentGoalId(null)}
+                        onAddComment={(text) => onAddGoalComment(goal.id, text)}
+                        onEditComment={(commentId, text) =>
+                          onEditGoalComment(goal.id, commentId, text)
+                        }
+                        onDeleteComment={(commentId) =>
+                          onDeleteGoalComment(goal.id, commentId)
+                        }
+                      />
 
                       {/* Drawer */}
                       <AnimatePresence initial={false}>

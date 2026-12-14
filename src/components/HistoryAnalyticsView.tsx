@@ -5,12 +5,16 @@ import {
   Calendar,
   CheckCircle2,
   Flame,
+  MessageSquare,
   MessageSquareWarning,
+  Trash2,
   TrendingUp,
 } from 'lucide-react';
 import { DailyHistoryEntry, DailyNoteEntry } from '../types/tracker';
 import { formatFullDate, formatReadableDate, getRecentDateKeys } from '../utils/date';
 import { formatFocusDuration } from '../utils/storage';
+import { CommentsThread } from './CommentsThread';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface HistoryAnalyticsViewProps {
   todayKey: string;
@@ -18,6 +22,15 @@ interface HistoryAnalyticsViewProps {
   notesByDate: Record<string, DailyNoteEntry>;
   streak: { current: number; best: number };
   privacyBlur?: boolean;
+  onAddHistoryTaskComment: (dateKey: string, taskId: string, text: string) => void;
+  onEditHistoryTaskComment: (
+    dateKey: string,
+    taskId: string,
+    commentId: string,
+    text: string
+  ) => void;
+  onDeleteHistoryTaskComment: (dateKey: string, taskId: string, commentId: string) => void;
+  onDeleteDay: (dateKey: string) => void;
 }
 
 export function HistoryAnalyticsView({
@@ -26,9 +39,15 @@ export function HistoryAnalyticsView({
   notesByDate,
   streak,
   privacyBlur = false,
+  onAddHistoryTaskComment,
+  onEditHistoryTaskComment,
+  onDeleteHistoryTaskComment,
+  onDeleteDay,
 }: HistoryAnalyticsViewProps) {
   const recent14Keys = getRecentDateKeys(14, todayKey);
   const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
+  const [commentTargetKey, setCommentTargetKey] = useState<string | null>(null);
+  const [confirmDeleteDate, setConfirmDeleteDate] = useState<string | null>(null);
 
   const recordedEntries = recent14Keys
     .map((k) => historyByDate[k])
@@ -223,11 +242,24 @@ export function HistoryAnalyticsView({
                 {formatFullDate(selectedDateKey)}
               </h3>
             </div>
-            {selectedEntry && (
-              <span className="font-mono text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-300">
-                {selectedEntry.completionRate}% · {formatFocusDuration(selectedEntry.focusSeconds ?? 0)}
-              </span>
-            )}
+            <div className="flex items-center gap-2">
+              {selectedEntry && (
+                <span className="font-mono text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-300">
+                  {selectedEntry.completionRate}% · {formatFocusDuration(selectedEntry.focusSeconds ?? 0)}
+                </span>
+              )}
+              {(selectedEntry || selectedNote) && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteDate(selectedDateKey)}
+                  title={`Remove all logs and timetable for ${selectedDateKey}`}
+                  className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50/70 px-2.5 py-1 text-xs font-medium text-red-700 transition-colors hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-950/70"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Remove Day</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {!selectedEntry || selectedEntry.tasks.length === 0 ? (
@@ -251,21 +283,46 @@ export function HistoryAnalyticsView({
                       <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full border border-slate-400" />
                     )}
                     <div className="min-w-0 flex-1">
-                      <p
-                        className={`text-sm font-medium text-slate-900 dark:text-slate-100 transition-[filter] duration-150 ${
-                          privacyBlur ? 'blur-[5px] select-none' : ''
-                        }`}
-                      >
-                        {task.title}
-                      </p>
-                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                        {task.type === 'recurring' ? 'Daily Routine' : 'One-Time'} ·{' '}
-                        {task.category === 'client' ? 'Client Work · ' : ''}
-                        {task.priority}
-                        {task.timeSpentSeconds > 0
-                          ? ` · ${formatFocusDuration(task.timeSpentSeconds)}`
-                          : ''}
-                      </p>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={`text-sm font-medium text-slate-900 dark:text-slate-100 transition-[filter] duration-150 ${
+                              privacyBlur ? 'blur-[5px] select-none' : ''
+                            }`}
+                          >
+                            {task.title}
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                            {task.type === 'recurring' ? 'Daily Routine' : 'One-Time'} ·{' '}
+                            {task.category === 'client' ? 'Client Work · ' : ''}
+                            {task.priority}
+                            {task.timeSpentSeconds > 0
+                              ? ` · ${formatFocusDuration(task.timeSpentSeconds)}`
+                              : ''}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const key = `${selectedDateKey}:${task.id}`;
+                            setCommentTargetKey((cur) => (cur === key ? null : key));
+                          }}
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+                            commentTargetKey === `${selectedDateKey}:${task.id}` ||
+                            (task.comments?.length ?? 0) > 0
+                              ? 'bg-sky-50 text-[#0D8EFF] dark:bg-sky-950/50 dark:text-sky-300'
+                              : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>
+                            Comment
+                            {task.comments && task.comments.length > 0
+                              ? ` (${task.comments.length})`
+                              : ''}
+                          </span>
+                        </button>
+                      </div>
                       {task.status === 'alternative' && task.alternativeText && (
                         <p
                           className={`mt-1.5 rounded-md border border-cyan-200/70 bg-cyan-50/50 px-2.5 py-1.5 text-xs text-slate-700 dark:border-cyan-900/50 dark:bg-cyan-950/20 dark:text-slate-300 transition-[filter] duration-150 ${
@@ -291,6 +348,22 @@ export function HistoryAnalyticsView({
                             {task.justification}
                           </p>
                         )}
+                      <CommentsThread
+                        comments={task.comments}
+                        composerOpen={commentTargetKey === `${selectedDateKey}:${task.id}`}
+                        privacyBlur={privacyBlur}
+                        placeholder="Add a comment or record what you did on this task..."
+                        onCloseComposer={() => setCommentTargetKey(null)}
+                        onAddComment={(text) =>
+                          onAddHistoryTaskComment(selectedDateKey, task.id, text)
+                        }
+                        onEditComment={(commentId, text) =>
+                          onEditHistoryTaskComment(selectedDateKey, task.id, commentId, text)
+                        }
+                        onDeleteComment={(commentId) =>
+                          onDeleteHistoryTaskComment(selectedDateKey, task.id, commentId)
+                        }
+                      />
                     </div>
                   </div>
                 </li>
@@ -328,12 +401,13 @@ export function HistoryAnalyticsView({
                   <th className="py-2 text-right font-medium">Alt</th>
                   <th className="py-2 text-right font-medium">Justified</th>
                   <th className="py-2 text-right font-medium">Rate</th>
+                  <th className="py-2 pr-2 text-right font-medium">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {allRecordedDatesDesc.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-8 text-center text-slate-500">
+                    <td colSpan={6} className="py-8 text-center text-slate-500">
                       No daily logs recorded yet. Add your first tasks to begin tracking.
                     </td>
                   </tr>
@@ -377,7 +451,7 @@ export function HistoryAnalyticsView({
                         <td className="py-2.5 text-right font-mono tabular-nums">
                           {row.skippedCount + (row.deferredCount ?? 0)}
                         </td>
-                        <td className="py-2.5 pr-2 text-right font-mono tabular-nums">
+                        <td className="py-2.5 text-right font-mono tabular-nums">
                           <div className="inline-flex items-center gap-2">
                             <div className="hidden sm:block h-1.5 w-14 overflow-hidden rounded-full bg-slate-200/60 dark:bg-slate-700">
                               <div
@@ -388,6 +462,24 @@ export function HistoryAnalyticsView({
                             <span className="font-semibold">{row.completionRate}%</span>
                           </div>
                         </td>
+                        <td className="py-2.5 pr-2 text-right">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setConfirmDeleteDate(dateKey);
+                            }}
+                            aria-label={`Remove day ${dateKey}`}
+                            title={`Remove ${formatReadableDate(dateKey, todayKey)} (${dateKey})`}
+                            className={`rounded-md p-1.5 transition-colors ${
+                              isSelected
+                                ? 'text-slate-300 hover:bg-red-500/20 hover:text-red-300'
+                                : 'text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/50 dark:hover:text-red-400'
+                            }`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </td>
                       </tr>
                     );
                   })
@@ -397,6 +489,24 @@ export function HistoryAnalyticsView({
           </div>
         </section>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteDate)}
+        title={`Remove ${confirmDeleteDate ? formatReadableDate(confirmDeleteDate, todayKey) : 'this day'}?`}
+        description="This permanently removes that day's history log, timetable entries, notes, hydration count, and scheduled one-off tasks. Your recurring daily templates remain intact."
+        confirmLabel="Remove Day"
+        variant="danger"
+        onConfirm={() => {
+          if (confirmDeleteDate) {
+            onDeleteDay(confirmDeleteDate);
+            if (confirmDeleteDate === selectedDateKey && confirmDeleteDate !== todayKey) {
+              setSelectedDateKey(todayKey);
+            }
+          }
+          setConfirmDeleteDate(null);
+        }}
+        onCancel={() => setConfirmDeleteDate(null)}
+      />
     </div>
   );
 }
