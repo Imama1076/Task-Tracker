@@ -400,6 +400,11 @@ export default function App() {
     updateStateWithSnapshot((prev) => {
       const stopIfActive =
         prev.activeTaskTimer?.taskId === task.id ? null : prev.activeTaskTimer;
+      const prevTaskSeconds =
+        (task.type === 'recurring'
+          ? prev.recurringTasks.find((t) => t.id === task.id)?.timeSpentSeconds
+          : prev.oneOffTasks.find((t) => t.id === task.id)?.timeSpentSeconds) ?? 0;
+
       const updater = <T extends { id: string; timeSpentSeconds: number }>(t: T) =>
         t.id === task.id ? { ...t, timeSpentSeconds: 0 } : t;
 
@@ -414,6 +419,9 @@ export default function App() {
           .filter((t) => !t.archived && t.scheduledDate <= prev.lastActiveDate)
           .reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0);
 
+      const prevFocus = prev.focusSecondsByDate[prev.lastActiveDate] ?? 0;
+      const nextFocus = Math.max(newTaskSum, Math.max(0, prevFocus - prevTaskSeconds));
+
       return {
         ...prev,
         activeTaskTimer: stopIfActive,
@@ -421,7 +429,7 @@ export default function App() {
         oneOffTasks: nextOneOffs,
         focusSecondsByDate: {
           ...prev.focusSecondsByDate,
-          [prev.lastActiveDate]: newTaskSum,
+          [prev.lastActiveDate]: nextFocus,
         },
       };
     });
@@ -430,10 +438,15 @@ export default function App() {
 
   const handleAdjustTaskTimer = (task: UnifiedTaskView, deltaSeconds: number) => {
     updateStateWithSnapshot((prev) => {
+      const prevTaskSeconds =
+        (task.type === 'recurring'
+          ? prev.recurringTasks.find((t) => t.id === task.id)?.timeSpentSeconds
+          : prev.oneOffTasks.find((t) => t.id === task.id)?.timeSpentSeconds) ?? 0;
+      const nextTaskSeconds = Math.max(0, Math.min(86400, prevTaskSeconds + deltaSeconds));
+      const actualDelta = nextTaskSeconds - prevTaskSeconds;
+
       const updater = <T extends { id: string; timeSpentSeconds: number }>(t: T) =>
-        t.id === task.id
-          ? { ...t, timeSpentSeconds: Math.max(0, (t.timeSpentSeconds ?? 0) + deltaSeconds) }
-          : t;
+        t.id === task.id ? { ...t, timeSpentSeconds: nextTaskSeconds } : t;
 
       const nextRecurring =
         task.type === 'recurring' ? prev.recurringTasks.map(updater) : prev.recurringTasks;
@@ -446,16 +459,94 @@ export default function App() {
           .filter((t) => !t.archived && t.scheduledDate <= prev.lastActiveDate)
           .reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0);
 
+      const prevFocus = prev.focusSecondsByDate[prev.lastActiveDate] ?? 0;
+      const nextFocus = Math.min(86400, Math.max(newTaskSum, Math.max(0, prevFocus + actualDelta)));
+
       return {
         ...prev,
         recurringTasks: nextRecurring,
         oneOffTasks: nextOneOffs,
         focusSecondsByDate: {
           ...prev.focusSecondsByDate,
-          [prev.lastActiveDate]: newTaskSum,
+          [prev.lastActiveDate]: nextFocus,
         },
       };
     });
+  };
+
+  const handleSetTaskTimerSeconds = (task: UnifiedTaskView, totalSeconds: number) => {
+    const clampedSeconds = Math.max(0, Math.min(86400, Math.round(totalSeconds)));
+    updateStateWithSnapshot((prev) => {
+      const prevTaskSeconds =
+        (task.type === 'recurring'
+          ? prev.recurringTasks.find((t) => t.id === task.id)?.timeSpentSeconds
+          : prev.oneOffTasks.find((t) => t.id === task.id)?.timeSpentSeconds) ?? 0;
+      const actualDelta = clampedSeconds - prevTaskSeconds;
+
+      const updater = <T extends { id: string; timeSpentSeconds: number }>(t: T) =>
+        t.id === task.id ? { ...t, timeSpentSeconds: clampedSeconds } : t;
+
+      const nextRecurring =
+        task.type === 'recurring' ? prev.recurringTasks.map(updater) : prev.recurringTasks;
+      const nextOneOffs =
+        task.type === 'one-off' ? prev.oneOffTasks.map(updater) : prev.oneOffTasks;
+
+      const newTaskSum =
+        nextRecurring.reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0) +
+        nextOneOffs
+          .filter((t) => !t.archived && t.scheduledDate <= prev.lastActiveDate)
+          .reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0);
+
+      const prevFocus = prev.focusSecondsByDate[prev.lastActiveDate] ?? 0;
+      const nextFocus = Math.min(86400, Math.max(newTaskSum, Math.max(0, prevFocus + actualDelta)));
+
+      return {
+        ...prev,
+        recurringTasks: nextRecurring,
+        oneOffTasks: nextOneOffs,
+        focusSecondsByDate: {
+          ...prev.focusSecondsByDate,
+          [prev.lastActiveDate]: nextFocus,
+        },
+      };
+    });
+    showToast(`Timer updated to ${formatShortHoursMinutes(clampedSeconds) || '0m'}.`);
+  };
+
+  const handleAdjustFocusTime = (deltaSeconds: number) => {
+    if (activeTimerTask) {
+      handleAdjustTaskTimer(activeTimerTask, deltaSeconds);
+      showToast('Active task timer updated.');
+      return;
+    }
+    updateStateWithSnapshot((prev) => {
+      const current = prev.focusSecondsByDate[prev.lastActiveDate] ?? 0;
+      const nextVal = Math.max(0, Math.min(86400, current + deltaSeconds));
+      return {
+        ...prev,
+        focusSecondsByDate: {
+          ...prev.focusSecondsByDate,
+          [prev.lastActiveDate]: nextVal,
+        },
+      };
+    });
+    showToast('Focus timer updated.');
+  };
+
+  const handleSetFocusTime = (totalSeconds: number) => {
+    const clamped = Math.max(0, Math.min(86400, Math.round(totalSeconds)));
+    if (activeTimerTask) {
+      handleSetTaskTimerSeconds(activeTimerTask, clamped);
+      return;
+    }
+    updateStateWithSnapshot((prev) => ({
+      ...prev,
+      focusSecondsByDate: {
+        ...prev.focusSecondsByDate,
+        [prev.lastActiveDate]: clamped,
+      },
+    }));
+    showToast(`Focus timer set to ${formatShortHoursMinutes(clamped) || '0m'}.`);
   };
 
   const handleSetTaskTargetMinutes = (task: UnifiedTaskView, targetMinutes?: number) => {
@@ -1479,6 +1570,7 @@ export default function App() {
                 onToggleTaskTimer={handleToggleTaskTimer}
                 onResetTaskTimer={handleResetTaskTimer}
                 onAdjustTaskTimer={handleAdjustTaskTimer}
+                onSetTaskTimerSeconds={handleSetTaskTimerSeconds}
                 onSetTaskTargetMinutes={handleSetTaskTargetMinutes}
                 onSaveAlternative={handleSaveAlternative}
                 onSaveJustification={handleSaveJustification}
@@ -1559,6 +1651,8 @@ export default function App() {
               focusSecondsByDate: { ...prev.focusSecondsByDate, [todayKey]: 0 },
             }));
           }}
+          onAdjustFocusTime={handleAdjustFocusTime}
+          onSetFocusTime={handleSetFocusTime}
           onToggleTheme={() => toggleTheme()}
           onExportJson={handleQuickExport}
           onResetRecurring={() => setConfirmResetRecurringOpen(true)}

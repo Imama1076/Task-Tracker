@@ -30,6 +30,7 @@ export function TaskComposerModal({
   const [category, setCategory] = useState<TaskCategory>('general');
   const [scheduledDate, setScheduledDate] = useState(defaultDate);
   const [targetMinutes, setTargetMinutes] = useState<string>('');
+  const [customMinutes, setCustomMinutes] = useState<string>('25');
   const [autoAdjustLowerTasks, setAutoAdjustLowerTasks] = useState(false);
   const [error, setError] = useState('');
 
@@ -38,6 +39,7 @@ export function TaskComposerModal({
     setTitle('');
     setScheduledDate(defaultDate);
     setTargetMinutes('');
+    setCustomMinutes('25');
     setAutoAdjustLowerTasks(false);
     setError('');
     const handleKey = (e: KeyboardEvent) => {
@@ -57,13 +59,20 @@ export function TaskComposerModal({
       setError('Enter a task description before saving.');
       return;
     }
+    const resolvedTarget =
+      targetMinutes === 'custom'
+        ? Math.max(1, Math.min(1440, Math.round(Number(customMinutes) || 0))) || undefined
+        : targetMinutes
+        ? Number(targetMinutes)
+        : undefined;
+
     onSubmit({
       title: trimmed,
       type,
       priority,
       category,
       scheduledDate,
-      targetMinutes: targetMinutes ? Number(targetMinutes) : undefined,
+      targetMinutes: resolvedTarget,
       autoAdjustLowerTasks: showClientAdjustOption ? autoAdjustLowerTasks : false,
     });
     onClose();
@@ -210,7 +219,25 @@ export function TaskComposerModal({
                     <option value="45">45 minutes</option>
                     <option value="60">60 minutes</option>
                     <option value="90">90 minutes</option>
+                    <option value="custom">Custom minutes...</option>
                   </select>
+                  {targetMinutes === 'custom' && (
+                    <div className="mt-2 flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        max={1440}
+                        value={customMinutes}
+                        onChange={(e) => setCustomMinutes(e.target.value)}
+                        aria-label="Custom target timer minutes"
+                        placeholder="e.g. 25"
+                        className="w-28 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs tabular-nums text-slate-900 focus:border-[#0D8EFF] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      />
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        minutes
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 

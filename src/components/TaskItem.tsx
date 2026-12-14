@@ -33,6 +33,7 @@ interface TaskItemProps {
   onToggleTaskTimer: (task: UnifiedTaskView) => void;
   onResetTaskTimer: (task: UnifiedTaskView) => void;
   onAdjustTaskTimer: (task: UnifiedTaskView, deltaSeconds: number) => void;
+  onSetTaskTimerSeconds: (task: UnifiedTaskView, totalSeconds: number) => void;
   onSetTaskTargetMinutes: (task: UnifiedTaskView, targetMinutes?: number) => void;
   onSaveAlternative: (task: UnifiedTaskView, alternativeText: string) => void;
   onSaveJustification: (task: UnifiedTaskView, justification: string) => void;
@@ -89,6 +90,7 @@ export function TaskItem({
   onToggleTaskTimer,
   onResetTaskTimer,
   onAdjustTaskTimer,
+  onSetTaskTimerSeconds,
   onSetTaskTargetMinutes,
   onSaveAlternative,
   onSaveJustification,
@@ -104,6 +106,17 @@ export function TaskItem({
   const [editCategory, setEditCategory] = useState<TaskCategory>(task.category);
   const [editType, setEditType] = useState<TaskType>(task.type);
   const [editScope, setEditScope] = useState<'today-only' | 'template'>('today-only');
+
+  const [manualHours, setManualHours] = useState('');
+  const [manualMinutes, setManualMinutes] = useState('');
+  const [customTargetInput, setCustomTargetInput] = useState(
+    task.targetMinutes && ![15, 30, 45, 60, 90].includes(task.targetMinutes)
+      ? String(task.targetMinutes)
+      : ''
+  );
+  const [showCustomTarget, setShowCustomTarget] = useState(
+    Boolean(task.targetMinutes && ![15, 30, 45, 60, 90].includes(task.targetMinutes))
+  );
 
   const [drawerMode, setDrawerMode] = useState<'none' | 'alternative' | 'justify'>('none');
   const [drawerText, setDrawerText] = useState('');
@@ -728,8 +741,77 @@ export function TaskItem({
               </div>
             </div>
 
+            {/* Manual Timing Entry (Add or Set Timer) */}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-200/80 pt-3 dark:border-slate-800">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Add or set timing:
+                </span>
+                <div className="inline-flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={0}
+                    max={23}
+                    value={manualHours}
+                    onChange={(e) => setManualHours(e.target.value)}
+                    placeholder="0"
+                    aria-label="Hours to add or set"
+                    className="w-14 rounded-md border border-slate-300 bg-white px-2 py-1 text-center font-mono text-xs tabular-nums text-slate-900 focus:border-[#0D8EFF] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                  <span className="text-xs text-slate-500 dark:text-slate-400">h</span>
+                </div>
+                <div className="inline-flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={0}
+                    max={1440}
+                    value={manualMinutes}
+                    onChange={(e) => setManualMinutes(e.target.value)}
+                    placeholder="25"
+                    aria-label="Minutes to add or set"
+                    className="w-16 rounded-md border border-slate-300 bg-white px-2 py-1 text-center font-mono text-xs tabular-nums text-slate-900 focus:border-[#0D8EFF] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                  <span className="text-xs text-slate-500 dark:text-slate-400">m</span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const hrs = Math.max(0, Math.min(24, Number(manualHours) || 0));
+                    const mins = Math.max(0, Math.min(1440, Number(manualMinutes) || 0));
+                    const totalToAdd = Math.round(hrs * 3600 + mins * 60);
+                    if (totalToAdd <= 0) return;
+                    onAdjustTaskTimer(task, totalToAdd);
+                    setManualHours('');
+                    setManualMinutes('');
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-[#0D8EFF] bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-100 dark:border-sky-500 dark:bg-sky-950/60 dark:text-sky-200 dark:hover:bg-sky-900/60"
+                >
+                  <Plus className="h-3 w-3" aria-hidden="true" />
+                  <span>Add Time</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const hrs = Math.max(0, Math.min(24, Number(manualHours) || 0));
+                    const mins = Math.max(0, Math.min(1440, Number(manualMinutes) || 0));
+                    if (manualHours === '' && manualMinutes === '') return;
+                    const exactSeconds = Math.round(hrs * 3600 + mins * 60);
+                    onSetTaskTimerSeconds(task, exactSeconds);
+                    setManualHours('');
+                    setManualMinutes('');
+                  }}
+                  className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  Set Exact Timer
+                </button>
+              </div>
+            </div>
+
             {/* 15-Minute Checkpoint Bar & Target Selector */}
-            <div className="mt-4 grid grid-cols-1 gap-3 border-t border-slate-200/80 pt-3 sm:grid-cols-2 dark:border-slate-800">
+            <div className="mt-3 grid grid-cols-1 gap-3 border-t border-slate-200/80 pt-3 sm:grid-cols-2 dark:border-slate-800">
               <div>
                 <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
                   <span>Current 15-min interval</span>
@@ -745,7 +827,7 @@ export function TaskItem({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 sm:justify-end">
+              <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
                 <label
                   htmlFor={`target-${task.id}`}
                   className="text-xs text-slate-600 dark:text-slate-400"
@@ -754,13 +836,27 @@ export function TaskItem({
                 </label>
                 <select
                   id={`target-${task.id}`}
-                  value={task.targetMinutes ?? ''}
-                  onChange={(e) =>
+                  value={
+                    showCustomTarget
+                      ? 'custom'
+                      : task.targetMinutes && [15, 30, 45, 60, 90].includes(task.targetMinutes)
+                      ? String(task.targetMinutes)
+                      : task.targetMinutes
+                      ? 'custom'
+                      : ''
+                  }
+                  onChange={(e) => {
+                    if (e.target.value === 'custom') {
+                      setShowCustomTarget(true);
+                      setCustomTargetInput(task.targetMinutes ? String(task.targetMinutes) : '25');
+                      return;
+                    }
+                    setShowCustomTarget(false);
                     onSetTaskTargetMinutes(
                       task,
                       e.target.value ? Number(e.target.value) : undefined
-                    )
-                  }
+                    );
+                  }}
                   className="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                 >
                   <option value="">Open timer</option>
@@ -769,7 +865,28 @@ export function TaskItem({
                   <option value="45">45 min</option>
                   <option value="60">60 min</option>
                   <option value="90">90 min</option>
+                  <option value="custom">Custom...</option>
                 </select>
+                {showCustomTarget && (
+                  <div className="inline-flex items-center gap-1">
+                    <input
+                      type="number"
+                      min={1}
+                      max={1440}
+                      value={customTargetInput}
+                      onChange={(e) => {
+                        setCustomTargetInput(e.target.value);
+                        const mins = Number(e.target.value);
+                        if (Number.isFinite(mins) && mins >= 1 && mins <= 1440) {
+                          onSetTaskTargetMinutes(task, Math.round(mins));
+                        }
+                      }}
+                      aria-label="Custom target minutes"
+                      className="w-16 rounded-md border border-slate-300 bg-white px-2 py-1 text-center font-mono text-xs tabular-nums text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    />
+                    <span className="text-xs text-slate-500">m</span>
+                  </div>
+                )}
                 {targetPct !== null && (
                   <span className="font-mono text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
                     {targetPct}%
