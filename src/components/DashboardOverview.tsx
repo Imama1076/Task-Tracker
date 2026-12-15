@@ -55,6 +55,13 @@ export function DashboardOverview({
   const isViewingToday = selectedDateKey === todayKey;
   const yesterdayKey = shiftDateKey(todayKey, -1);
   const prevDateKey = shiftDateKey(selectedDateKey, -1);
+  const lastRecordedPastDate = Object.keys(historyByDate)
+    .filter((k) => {
+      if (k >= todayKey) return false;
+      const entry = historyByDate[k];
+      return Boolean(entry && (entry.tasks.length > 0 || (entry.focusSeconds ?? 0) > 0));
+    })
+    .sort((a, b) => (a < b ? 1 : -1))[0];
 
   const total = tasks.length;
   const completed = tasks.filter((t) => t.status === 'completed').length;
@@ -195,6 +202,21 @@ export function DashboardOverview({
             >
               Yesterday
             </button>
+
+            {lastRecordedPastDate && lastRecordedPastDate !== yesterdayKey && (
+              <button
+                type="button"
+                onClick={() => onSelectDateKey(lastRecordedPastDate)}
+                title={`Jump to your last recorded day (${lastRecordedPastDate})`}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  selectedDateKey === lastRecordedPastDate
+                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                    : 'text-sky-700 hover:bg-white hover:text-sky-900 dark:text-sky-300 dark:hover:bg-slate-900'
+                }`}
+              >
+                Last Active ({formatReadableDate(lastRecordedPastDate, todayKey)})
+              </button>
+            )}
 
             <button
               type="button"

@@ -177,6 +177,54 @@ export function buildDailySnapshot(
   return recomputeDailyHistoryEntry(dateKey, snapshots, extraFocusSeconds);
 }
 
+export function getPastDayBaseTasks(
+  state: AppState,
+  dateKey: string
+): DailyHistoryTaskSnapshot[] {
+  const existingEntry = state.historyByDate[dateKey];
+  if (existingEntry) {
+    return existingEntry.tasks;
+  }
+
+  const recurringForDate: DailyHistoryTaskSnapshot[] = state.recurringTasks
+    .filter((t) => {
+      const parsed = new Date(t.createdAt);
+      if (Number.isNaN(parsed.getTime())) return true;
+      return getLocalDateKey(parsed) <= dateKey;
+    })
+    .map((t) => getEffectiveRecurringTask(t, dateKey, state.recurringOverridesByDate))
+    .filter((t) => !t.hiddenForDay)
+    .map((t) => ({
+      id: t.id,
+      title: t.title,
+      type: 'recurring' as const,
+      category: t.category,
+      priority: t.priority,
+      status: 'active' as const,
+      timeSpentSeconds: 0,
+      targetMinutes: t.targetMinutes,
+    }));
+
+  const oneOffsForDate: DailyHistoryTaskSnapshot[] = state.oneOffTasks
+    .filter((t) => t.scheduledDate === dateKey)
+    .map((t) => ({
+      id: t.id,
+      title: t.title,
+      type: 'one-off' as const,
+      category: t.category,
+      priority: t.priority,
+      status: t.status,
+      timeSpentSeconds: t.timeSpentSeconds ?? 0,
+      targetMinutes: t.targetMinutes,
+      completedAt: t.completedAt,
+      alternativeText: t.alternativeText,
+      justification: t.justification,
+      comments: t.comments,
+    }));
+
+  return [...recurringForDate, ...oneOffsForDate];
+}
+
 export function getPreferredTheme(): 'light' | 'dark' {
   if (typeof window !== 'undefined' && window.matchMedia) {
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';

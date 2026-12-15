@@ -39,7 +39,13 @@ import {
   WeeklyGoal,
   WorkspaceTab,
 } from './types/tracker';
-import { formatFullDate, getLocalDateKey, getWeekStartKey, shiftDateKey } from './utils/date';
+import {
+  formatFullDate,
+  formatReadableDate,
+  getLocalDateKey,
+  getWeekStartKey,
+  shiftDateKey,
+} from './utils/date';
 import {
   applyDateRollover,
   buildDailySnapshot,
@@ -48,6 +54,7 @@ import {
   createId,
   formatShortHoursMinutes,
   getEffectiveRecurringTask,
+  getPastDayBaseTasks,
   loadAppState,
   recomputeDailyHistoryEntry,
   saveAppState,
@@ -332,47 +339,36 @@ export default function App() {
   const targetChecklistDate = dashboardDateKey;
   const isChecklistPastDay = targetChecklistDate < todayKey;
 
+  const lastRecordedPastDate = useMemo(() => {
+    return Object.keys(state.historyByDate)
+      .filter((k) => {
+        if (k >= todayKey) return false;
+        const entry = state.historyByDate[k];
+        return Boolean(entry && (entry.tasks.length > 0 || (entry.focusSeconds ?? 0) > 0));
+      })
+      .sort((a, b) => (a < b ? 1 : -1))[0];
+  }, [state.historyByDate, todayKey]);
+
   const dashboardPastTasks: UnifiedTaskView[] = useMemo(() => {
     if (dashboardDateKey >= todayKey) return [];
-    const entry = state.historyByDate[dashboardDateKey];
-    if (entry) {
-      return entry.tasks.map((t) => ({
-        id: t.id,
-        title: t.title,
-        type: t.type,
-        category: t.category,
-        priority: t.priority,
-        status: t.status,
-        timeSpentSeconds: t.timeSpentSeconds ?? 0,
-        targetMinutes: t.targetMinutes,
-        scheduledDate: dashboardDateKey,
-        createdAt: `${dashboardDateKey}T00:00:00.000Z`,
-        completedAt: t.completedAt,
-        alternativeText: t.alternativeText,
-        justification: t.justification,
-        comments: t.comments,
-      }));
-    }
-    return state.oneOffTasks
-      .filter((t) => !t.archived && t.scheduledDate === dashboardDateKey)
-      .map((t) => ({
-        id: t.id,
-        title: t.title,
-        type: 'one-off',
-        category: t.category,
-        priority: t.priority,
-        status: t.status,
-        timeSpentSeconds: t.timeSpentSeconds ?? 0,
-        targetMinutes: t.targetMinutes,
-        scheduledDate: t.scheduledDate,
-        createdAt: t.createdAt,
-        completedAt: t.completedAt,
-        alternativeText: t.alternativeText,
-        justification: t.justification,
-        comments: t.comments,
-        deferredByTaskId: t.deferredByTaskId,
-      }));
-  }, [dashboardDateKey, todayKey, state.historyByDate, state.oneOffTasks]);
+    const baseTasks = getPastDayBaseTasks(state, dashboardDateKey);
+    return baseTasks.map((t) => ({
+      id: t.id,
+      title: t.title,
+      type: t.type,
+      category: t.category,
+      priority: t.priority,
+      status: t.status,
+      timeSpentSeconds: t.timeSpentSeconds ?? 0,
+      targetMinutes: t.targetMinutes,
+      scheduledDate: dashboardDateKey,
+      createdAt: `${dashboardDateKey}T00:00:00.000Z`,
+      completedAt: t.completedAt,
+      alternativeText: t.alternativeText,
+      justification: t.justification,
+      comments: t.comments,
+    }));
+  }, [dashboardDateKey, todayKey, state]);
 
   const dashboardTasks =
     dashboardDateKey < todayKey ? dashboardPastTasks : unifiedTasks;
@@ -468,24 +464,7 @@ export default function App() {
     ) => {
       setState((prev) => {
         const existingEntry = prev.historyByDate[dateKey];
-        const baseTasks: DailyHistoryTaskSnapshot[] = existingEntry
-          ? existingEntry.tasks
-          : prev.oneOffTasks
-              .filter((t) => !t.archived && t.scheduledDate === dateKey)
-              .map((t) => ({
-                id: t.id,
-                title: t.title,
-                type: 'one-off' as const,
-                category: t.category,
-                priority: t.priority,
-                status: t.status,
-                timeSpentSeconds: t.timeSpentSeconds ?? 0,
-                targetMinutes: t.targetMinutes,
-                completedAt: t.completedAt,
-                alternativeText: t.alternativeText,
-                justification: t.justification,
-                comments: t.comments,
-              }));
+        const baseTasks = getPastDayBaseTasks(prev, dateKey);
 
         const prevFocus =
           existingEntry?.focusSeconds ?? prev.focusSecondsByDate[dateKey] ?? 0;
@@ -856,14 +835,14 @@ export default function App() {
       ? [{ id: createId('cmt'), text: payload.initialComment.trim(), createdAt: nowIso }]
       : undefined;
 
-    if (payload.scheduledDate < todayKey && payload.type === 'one-off') {
+    if (payload.scheduledDate < todayKey) {
       mutatePastDayTasks(payload.scheduledDate, (tasks) => ({
         tasks: [
           ...tasks,
           {
             id: newId,
             title: payload.title,
-            type: 'one-off',
+            type: payload.type,
             category: payload.category,
             priority: payload.priority,
             status: 'active',
@@ -873,7 +852,25 @@ export default function App() {
           },
         ],
       }));
-      showToast(`Added task to ${payload.scheduledDate}.`);
+      if (payload.type === 'recurring') {
+        updateStateWithSnapshot((prev) => ({
+          ...prev,
+          recurringTasks: [
+            ...prev.recurringTasks,
+            {
+              id: newId,
+              title: payload.title,
+              priority: payload.priority,
+              category: payload.category,
+              createdAt: nowIso,
+              status: 'active',
+              timeSpentSeconds: 0,
+              targetMinutes: payload.targetMinutes,
+            },
+          ],
+        }));
+      }
+      showToast(`Added activity to ${payload.scheduledDate}.`);
       return;
     }
 
@@ -2054,9 +2051,27 @@ export default function App() {
 
   const renderChecklistWorkspace = () => {
     const yesterdayKey = shiftDateKey(todayKey, -1);
+    const pastDoneCount = checklistSourceTasks.filter(
+      (t) => t.status === 'completed' || t.status === 'alternative'
+    ).length;
+    const pastDeferredCount = checklistSourceTasks.filter(
+      (t) => t.status === 'client_deferred'
+    ).length;
+    const pastDenom = Math.max(0, checklistSourceTasks.length - pastDeferredCount);
+    const pastRate =
+      pastDenom > 0
+        ? Math.round((pastDoneCount / pastDenom) * 100)
+        : checklistSourceTasks.length > 0 && pastDeferredCount === checklistSourceTasks.length
+        ? 100
+        : 0;
+    const pastTotalTimeSeconds = isChecklistPastDay
+      ? dashboardFocusSeconds
+      : todayFocusSeconds;
+    const pastDayNote = state.notesByDate[targetChecklistDate]?.content?.trim();
+
     return (
       <div className="space-y-4">
-        {/* Daily Tasks Day Switcher (Previous / Yesterday / Today / Date Picker) */}
+        {/* Daily Tasks Day Switcher (Previous / Yesterday / Last Active / Today / Date Picker) */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
@@ -2081,6 +2096,21 @@ export default function App() {
               >
                 Yesterday
               </button>
+
+              {lastRecordedPastDate && lastRecordedPastDate !== yesterdayKey && (
+                <button
+                  type="button"
+                  onClick={() => setDashboardDateKey(lastRecordedPastDate)}
+                  title={`Jump to your last recorded day (${lastRecordedPastDate})`}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                    targetChecklistDate === lastRecordedPastDate
+                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                      : 'text-sky-700 hover:bg-white hover:text-sky-900 dark:text-sky-300 dark:hover:bg-slate-900'
+                  }`}
+                >
+                  Last Active ({formatReadableDate(lastRecordedPastDate, todayKey)})
+                </button>
+              )}
 
               <button
                 type="button"
@@ -2137,7 +2167,7 @@ export default function App() {
           </span>
         </div>
 
-        {/* Previous Day Editing Banner */}
+        {/* Previous Day Editing Banner & Saved Totals */}
       <AnimatePresence>
         {isChecklistPastDay && (
           <motion.div
@@ -2151,10 +2181,29 @@ export default function App() {
               <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-[#0D8EFF]" aria-hidden="true" />
               <div>
                 <p className="font-semibold">
-                  Editing previous day: {formatFullDate(targetChecklistDate)}
+                  Previous day: {formatFullDate(targetChecklistDate)}
                 </p>
-                <p className="mt-0.5 text-sky-800 dark:text-sky-300">
-                  Any task status, priority, time, or comment changes update this day&apos;s history &amp; comparison graphs immediately.
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sky-800 dark:text-sky-300">
+                  <span>
+                    Saved totals:{' '}
+                    <strong className="font-mono tabular-nums">
+                      {pastDoneCount}/{checklistSourceTasks.length}
+                    </strong>{' '}
+                    done ({pastRate}%)
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Time:{' '}
+                    <strong className="font-mono tabular-nums">
+                      {formatShortHoursMinutes(pastTotalTimeSeconds)}
+                    </strong>
+                  </span>
+                  {pastDayNote && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>Note saved</span>
+                    </>
+                  )}
                 </p>
               </div>
             </div>
@@ -2474,15 +2523,29 @@ export default function App() {
             >
               Clear Filters
             </button>
-          ) : isChecklistPastDay && state.recurringTasks.length > 0 ? (
-            <button
-              type="button"
-              onClick={() => handleLoadRoutinesIntoPastDay(targetChecklistDate)}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#0D8EFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0A7AE0]"
-            >
-              <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Load Daily Routines for This Day</span>
-            </button>
+          ) : isChecklistPastDay ? (
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+              {lastRecordedPastDate && lastRecordedPastDate !== targetChecklistDate && (
+                <button
+                  type="button"
+                  onClick={() => setDashboardDateKey(lastRecordedPastDate)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-sky-800 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-200"
+                >
+                  <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Open Last Active Day ({formatReadableDate(lastRecordedPastDate, todayKey)})</span>
+                </button>
+              )}
+              {state.recurringTasks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleLoadRoutinesIntoPastDay(targetChecklistDate)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D8EFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0A7AE0]"
+                >
+                  <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Load Daily Routines for This Day</span>
+                </button>
+              )}
+            </div>
           ) : (
             <button
               type="button"
