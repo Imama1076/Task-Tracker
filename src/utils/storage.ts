@@ -89,48 +89,11 @@ export function getEffectiveRecurringTask(
   };
 }
 
-export function buildDailySnapshot(
+export function recomputeDailyHistoryEntry(
   dateKey: string,
-  recurringTasks: RecurringTask[],
-  oneOffTasks: OneOffTask[],
-  overridesByDate: Record<string, Record<string, RecurringDayOverride>>,
+  snapshots: DailyHistoryTaskSnapshot[],
   extraFocusSeconds: number = 0
 ): DailyHistoryEntry {
-  const effectiveRecurring = recurringTasks
-    .map((t) => getEffectiveRecurringTask(t, dateKey, overridesByDate))
-    .filter((t) => !t.hiddenForDay);
-
-  const dueOneOffs = oneOffTasks.filter(
-    (t) => !t.archived && t.scheduledDate <= dateKey
-  );
-
-  const snapshots: DailyHistoryTaskSnapshot[] = [
-    ...effectiveRecurring.map((t) => ({
-      id: t.id,
-      title: t.title,
-      type: 'recurring' as const,
-      category: t.category,
-      priority: t.priority,
-      status: t.status,
-      timeSpentSeconds: t.timeSpentSeconds ?? 0,
-      alternativeText: t.alternativeText,
-      justification: t.justification,
-      comments: t.comments,
-    })),
-    ...dueOneOffs.map((t) => ({
-      id: t.id,
-      title: t.title,
-      type: 'one-off' as const,
-      category: t.category,
-      priority: t.priority,
-      status: t.status,
-      timeSpentSeconds: t.timeSpentSeconds ?? 0,
-      alternativeText: t.alternativeText,
-      justification: t.justification,
-      comments: t.comments,
-    })),
-  ];
-
   const totalCount = snapshots.length;
   const completedCount = snapshots.filter((s) => s.status === 'completed').length;
   const alternativeCount = snapshots.filter((s) => s.status === 'alternative').length;
@@ -165,6 +128,55 @@ export function buildDailySnapshot(
   };
 }
 
+export function buildDailySnapshot(
+  dateKey: string,
+  recurringTasks: RecurringTask[],
+  oneOffTasks: OneOffTask[],
+  overridesByDate: Record<string, Record<string, RecurringDayOverride>>,
+  extraFocusSeconds: number = 0
+): DailyHistoryEntry {
+  const effectiveRecurring = recurringTasks
+    .map((t) => getEffectiveRecurringTask(t, dateKey, overridesByDate))
+    .filter((t) => !t.hiddenForDay);
+
+  const dueOneOffs = oneOffTasks.filter(
+    (t) => !t.archived && t.scheduledDate <= dateKey
+  );
+
+  const snapshots: DailyHistoryTaskSnapshot[] = [
+    ...effectiveRecurring.map((t) => ({
+      id: t.id,
+      title: t.title,
+      type: 'recurring' as const,
+      category: t.category,
+      priority: t.priority,
+      status: t.status,
+      timeSpentSeconds: t.timeSpentSeconds ?? 0,
+      targetMinutes: t.targetMinutes,
+      completedAt: t.completedAt,
+      alternativeText: t.alternativeText,
+      justification: t.justification,
+      comments: t.comments,
+    })),
+    ...dueOneOffs.map((t) => ({
+      id: t.id,
+      title: t.title,
+      type: 'one-off' as const,
+      category: t.category,
+      priority: t.priority,
+      status: t.status,
+      timeSpentSeconds: t.timeSpentSeconds ?? 0,
+      targetMinutes: t.targetMinutes,
+      completedAt: t.completedAt,
+      alternativeText: t.alternativeText,
+      justification: t.justification,
+      comments: t.comments,
+    })),
+  ];
+
+  return recomputeDailyHistoryEntry(dateKey, snapshots, extraFocusSeconds);
+}
+
 export function getPreferredTheme(): 'light' | 'dark' {
   if (typeof window !== 'undefined' && window.matchMedia) {
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -192,6 +204,7 @@ export function createEmptyState(theme: 'light' | 'dark' = getPreferredTheme()):
       theme,
       autoArchiveCompletedOneOffs: true,
       autoAdjustForClientPriority: false,
+      assumeZeroForUntrackedTasks: true,
       minJustificationLength: 8,
       privacyBlur: false,
     },
@@ -584,6 +597,11 @@ export function normalizeImportedState(raw: unknown): AppState {
               typeof t.timeSpentSeconds === 'number' && t.timeSpentSeconds >= 0
                 ? Math.round(t.timeSpentSeconds)
                 : 0,
+            targetMinutes:
+              typeof t.targetMinutes === 'number' && Number.isFinite(t.targetMinutes) && t.targetMinutes > 0
+                ? Math.min(1440, Math.round(t.targetMinutes))
+                : undefined,
+            completedAt: typeof t.completedAt === 'string' ? t.completedAt.slice(0, 40) : undefined,
             alternativeText: t.alternativeText ? clampText(t.alternativeText, 2000) : undefined,
             justification: t.justification ? clampText(t.justification, 2000) : undefined,
             comments: sanitizeComments(t.comments),
@@ -637,6 +655,10 @@ export function normalizeImportedState(raw: unknown): AppState {
         typeof obj.settings?.autoAdjustForClientPriority === 'boolean'
           ? obj.settings.autoAdjustForClientPriority
           : false,
+      assumeZeroForUntrackedTasks:
+        typeof obj.settings?.assumeZeroForUntrackedTasks === 'boolean'
+          ? obj.settings.assumeZeroForUntrackedTasks
+          : true,
       minJustificationLength:
         typeof obj.settings?.minJustificationLength === 'number' &&
         obj.settings.minJustificationLength >= 3 &&

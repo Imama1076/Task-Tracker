@@ -24,6 +24,7 @@ import { WaterTrackerCard } from './components/WaterTrackerCard';
 import { WeeklyGoalsView } from './components/WeeklyGoalsView';
 import {
   AppState,
+  DailyHistoryTaskSnapshot,
   Priority,
   PriorityFilter,
   RecurringDayOverride,
@@ -36,7 +37,7 @@ import {
   WeeklyGoal,
   WorkspaceTab,
 } from './types/tracker';
-import { getLocalDateKey, getWeekStartKey } from './utils/date';
+import { formatFullDate, getLocalDateKey, getWeekStartKey } from './utils/date';
 import {
   applyDateRollover,
   buildDailySnapshot,
@@ -46,6 +47,7 @@ import {
   formatShortHoursMinutes,
   getEffectiveRecurringTask,
   loadAppState,
+  recomputeDailyHistoryEntry,
   saveAppState,
 } from './utils/storage';
 
@@ -70,6 +72,9 @@ export default function App() {
     Boolean(initialLoad.state.settings.passcodeHash && initialLoad.state.settings.passcodeSalt)
   );
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('dashboard');
+  const [dashboardDateKey, setDashboardDateKey] = useState<string>(
+    () => initialLoad.state.lastActiveDate
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isNewTaskModalOpen, setIsNewTaskModalOpen] = useState(false);
   const [confirmResetRecurringOpen, setConfirmResetRecurringOpen] = useState(false);
@@ -270,6 +275,11 @@ export default function App() {
   const currentWeekStart = state.lastActiveWeek;
   const todayFocusSeconds = state.focusSecondsByDate[todayKey] ?? 0;
 
+  // Keep selected dashboardDateKey valid when today rolls over
+  useEffect(() => {
+    setDashboardDateKey((cur) => (cur > todayKey ? todayKey : cur));
+  }, [todayKey]);
+
   // Build unified daily task list
   const unifiedTasks: UnifiedTaskView[] = useMemo(() => {
     const recurring: UnifiedTaskView[] = state.recurringTasks
@@ -316,6 +326,66 @@ export default function App() {
     return [...recurring, ...oneOffs];
   }, [state.recurringTasks, state.oneOffTasks, state.recurringOverridesByDate, todayKey]);
 
+  const isEditingPastDashboard = activeTab === 'dashboard' && dashboardDateKey < todayKey;
+  const targetChecklistDate = activeTab === 'dashboard' ? dashboardDateKey : todayKey;
+  const isChecklistPastDay = targetChecklistDate < todayKey;
+
+  const dashboardPastTasks: UnifiedTaskView[] = useMemo(() => {
+    if (dashboardDateKey >= todayKey) return [];
+    const entry = state.historyByDate[dashboardDateKey];
+    if (entry) {
+      return entry.tasks.map((t) => ({
+        id: t.id,
+        title: t.title,
+        type: t.type,
+        category: t.category,
+        priority: t.priority,
+        status: t.status,
+        timeSpentSeconds: t.timeSpentSeconds ?? 0,
+        targetMinutes: t.targetMinutes,
+        scheduledDate: dashboardDateKey,
+        createdAt: `${dashboardDateKey}T00:00:00.000Z`,
+        completedAt: t.completedAt,
+        alternativeText: t.alternativeText,
+        justification: t.justification,
+        comments: t.comments,
+      }));
+    }
+    return state.oneOffTasks
+      .filter((t) => !t.archived && t.scheduledDate === dashboardDateKey)
+      .map((t) => ({
+        id: t.id,
+        title: t.title,
+        type: 'one-off',
+        category: t.category,
+        priority: t.priority,
+        status: t.status,
+        timeSpentSeconds: t.timeSpentSeconds ?? 0,
+        targetMinutes: t.targetMinutes,
+        scheduledDate: t.scheduledDate,
+        createdAt: t.createdAt,
+        completedAt: t.completedAt,
+        alternativeText: t.alternativeText,
+        justification: t.justification,
+        comments: t.comments,
+        deferredByTaskId: t.deferredByTaskId,
+      }));
+  }, [dashboardDateKey, todayKey, state.historyByDate, state.oneOffTasks]);
+
+  const dashboardTasks =
+    dashboardDateKey < todayKey ? dashboardPastTasks : unifiedTasks;
+  const dashboardFocusSeconds =
+    dashboardDateKey < todayKey
+      ? Math.max(
+          dashboardPastTasks.reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0),
+          state.historyByDate[dashboardDateKey]?.focusSeconds ??
+            state.focusSecondsByDate[dashboardDateKey] ??
+            0
+        )
+      : todayFocusSeconds;
+
+  const checklistSourceTasks = isChecklistPastDay ? dashboardPastTasks : unifiedTasks;
+
   const activeTimerTask = useMemo(
     () =>
       state.activeTaskTimer
@@ -326,26 +396,26 @@ export default function App() {
 
   const activeHighClientTasks = useMemo(
     () =>
-      unifiedTasks.filter(
+      checklistSourceTasks.filter(
         (t) => t.priority === 'high' && t.category === 'client' && t.status === 'active'
       ),
-    [unifiedTasks]
+    [checklistSourceTasks]
   );
 
   const adjustableLowerTasks = useMemo(
     () =>
-      unifiedTasks.filter(
+      checklistSourceTasks.filter(
         (t) =>
           t.status === 'active' &&
           !(t.priority === 'high' && t.category === 'client') &&
           (t.priority === 'low' || t.priority === 'medium')
       ),
-    [unifiedTasks]
+    [checklistSourceTasks]
   );
 
   const filteredTasks = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return unifiedTasks
+    return checklistSourceTasks
       .filter((t) => {
         if (statusFilter !== 'all' && t.status !== statusFilter) return false;
         if (typeFilter === 'client' && t.category !== 'client') return false;
@@ -378,12 +448,85 @@ export default function App() {
         }
         return a.createdAt < b.createdAt ? 1 : -1;
       });
-  }, [unifiedTasks, statusFilter, typeFilter, priorityFilter, searchQuery, sortBy]);
+  }, [checklistSourceTasks, statusFilter, typeFilter, priorityFilter, searchQuery, sortBy]);
 
   const streak = useMemo(
     () => calculateStreak(state.historyByDate, todayKey),
     [state.historyByDate, todayKey]
   );
+
+  // Mutate a previous day's history snapshot & focus time cleanly
+  const mutatePastDayTasks = useCallback(
+    (
+      dateKey: string,
+      updater: (
+        tasks: DailyHistoryTaskSnapshot[],
+        prevFocusSeconds: number
+      ) => { tasks: DailyHistoryTaskSnapshot[]; nextFocusSeconds?: number }
+    ) => {
+      setState((prev) => {
+        const existingEntry = prev.historyByDate[dateKey];
+        const baseTasks: DailyHistoryTaskSnapshot[] = existingEntry
+          ? existingEntry.tasks
+          : prev.oneOffTasks
+              .filter((t) => !t.archived && t.scheduledDate === dateKey)
+              .map((t) => ({
+                id: t.id,
+                title: t.title,
+                type: 'one-off' as const,
+                category: t.category,
+                priority: t.priority,
+                status: t.status,
+                timeSpentSeconds: t.timeSpentSeconds ?? 0,
+                targetMinutes: t.targetMinutes,
+                completedAt: t.completedAt,
+                alternativeText: t.alternativeText,
+                justification: t.justification,
+                comments: t.comments,
+              }));
+
+        const prevFocus =
+          existingEntry?.focusSeconds ?? prev.focusSecondsByDate[dateKey] ?? 0;
+        const { tasks: nextTasks, nextFocusSeconds } = updater(baseTasks, prevFocus);
+        const targetFocus = nextFocusSeconds ?? prevFocus;
+        const updatedEntry = recomputeDailyHistoryEntry(dateKey, nextTasks, targetFocus);
+
+        return {
+          ...prev,
+          focusSecondsByDate: {
+            ...prev.focusSecondsByDate,
+            [dateKey]: updatedEntry.focusSeconds,
+          },
+          historyByDate: {
+            ...prev.historyByDate,
+            [dateKey]: updatedEntry,
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const handleLoadRoutinesIntoPastDay = (dateKey: string) => {
+    mutatePastDayTasks(dateKey, (tasks) => {
+      const existingIds = new Set(tasks.map((t) => t.id));
+      const additions: DailyHistoryTaskSnapshot[] = state.recurringTasks
+        .map((t) => getEffectiveRecurringTask(t, dateKey, state.recurringOverridesByDate))
+        .filter((t) => !t.hiddenForDay && !existingIds.has(t.id))
+        .map((t) => ({
+          id: t.id,
+          title: t.title,
+          type: 'recurring' as const,
+          category: t.category,
+          priority: t.priority,
+          status: 'active' as const,
+          timeSpentSeconds: 0,
+          targetMinutes: t.targetMinutes,
+        }));
+      return { tasks: [...additions, ...tasks] };
+    });
+    showToast(`Loaded daily routines into ${dateKey}.`);
+  };
 
   // Per-Task Timer Controls
   const handleToggleTaskTimer = (task: UnifiedTaskView) => {
@@ -406,6 +549,22 @@ export default function App() {
   };
 
   const handleResetTaskTimer = (task: UnifiedTaskView) => {
+    if (isChecklistPastDay) {
+      mutatePastDayTasks(targetChecklistDate, (tasks, prevFocus) => {
+        const target = tasks.find((t) => t.id === task.id);
+        const prevSec = target?.timeSpentSeconds ?? 0;
+        const nextTasks = tasks.map((t) =>
+          t.id === task.id ? { ...t, timeSpentSeconds: 0 } : t
+        );
+        return {
+          tasks: nextTasks,
+          nextFocusSeconds: Math.max(0, prevFocus - prevSec),
+        };
+      });
+      showToast('Task timer reset.');
+      return;
+    }
+
     updateStateWithSnapshot((prev) => {
       const stopIfActive =
         prev.activeTaskTimer?.taskId === task.id ? null : prev.activeTaskTimer;
@@ -446,6 +605,23 @@ export default function App() {
   };
 
   const handleAdjustTaskTimer = (task: UnifiedTaskView, deltaSeconds: number) => {
+    if (isChecklistPastDay) {
+      mutatePastDayTasks(targetChecklistDate, (tasks, prevFocus) => {
+        const target = tasks.find((t) => t.id === task.id);
+        const prevSec = target?.timeSpentSeconds ?? 0;
+        const nextSec = Math.max(0, Math.min(86400, prevSec + deltaSeconds));
+        const actualDelta = nextSec - prevSec;
+        const nextTasks = tasks.map((t) =>
+          t.id === task.id ? { ...t, timeSpentSeconds: nextSec } : t
+        );
+        return {
+          tasks: nextTasks,
+          nextFocusSeconds: Math.min(86400, Math.max(0, prevFocus + actualDelta)),
+        };
+      });
+      return;
+    }
+
     updateStateWithSnapshot((prev) => {
       const prevTaskSeconds =
         (task.type === 'recurring'
@@ -485,6 +661,23 @@ export default function App() {
 
   const handleSetTaskTimerSeconds = (task: UnifiedTaskView, totalSeconds: number) => {
     const clampedSeconds = Math.max(0, Math.min(86400, Math.round(totalSeconds)));
+    if (isChecklistPastDay) {
+      mutatePastDayTasks(targetChecklistDate, (tasks, prevFocus) => {
+        const target = tasks.find((t) => t.id === task.id);
+        const prevSec = target?.timeSpentSeconds ?? 0;
+        const actualDelta = clampedSeconds - prevSec;
+        const nextTasks = tasks.map((t) =>
+          t.id === task.id ? { ...t, timeSpentSeconds: clampedSeconds } : t
+        );
+        return {
+          tasks: nextTasks,
+          nextFocusSeconds: Math.min(86400, Math.max(0, prevFocus + actualDelta)),
+        };
+      });
+      showToast(`Timer updated to ${formatShortHoursMinutes(clampedSeconds) || '0m'}.`);
+      return;
+    }
+
     updateStateWithSnapshot((prev) => {
       const prevTaskSeconds =
         (task.type === 'recurring'
@@ -559,6 +752,12 @@ export default function App() {
   };
 
   const handleSetTaskTargetMinutes = (task: UnifiedTaskView, targetMinutes?: number) => {
+    if (isChecklistPastDay) {
+      mutatePastDayTasks(targetChecklistDate, (tasks) => ({
+        tasks: tasks.map((t) => (t.id === task.id ? { ...t, targetMinutes } : t)),
+      }));
+      return;
+    }
     updateStateWithSnapshot((prev) => {
       const updater = <T extends { id: string; targetMinutes?: number }>(t: T) =>
         t.id === task.id ? { ...t, targetMinutes } : t;
@@ -572,6 +771,25 @@ export default function App() {
   const excuseLowerTasksForClientWork = useCallback(
     (clientTaskId: string, clientTaskTitle: string) => {
       const reason = `Adjusted automatically due to high-priority client work: "${clientTaskTitle}".`;
+      if (isChecklistPastDay) {
+        mutatePastDayTasks(targetChecklistDate, (tasks) => ({
+          tasks: tasks.map((t) =>
+            t.status === 'active' &&
+            t.id !== clientTaskId &&
+            (t.priority === 'low' || t.priority === 'medium')
+              ? {
+                  ...t,
+                  status: 'client_deferred' as const,
+                  justification: reason,
+                  completedAt: undefined,
+                }
+              : t
+          ),
+        }));
+        showToast('Lower-priority tasks adjusted for urgent client work.');
+        return;
+      }
+
       updateStateWithSnapshot((prev) => ({
         ...prev,
         recurringTasks: prev.recurringTasks.map((t) => {
@@ -616,7 +834,7 @@ export default function App() {
       }));
       showToast('Lower-priority tasks adjusted for urgent client work.');
     },
-    [updateStateWithSnapshot, showToast]
+    [isChecklistPastDay, targetChecklistDate, mutatePastDayTasks, updateStateWithSnapshot, showToast]
   );
 
   // Task CRUD handlers
@@ -635,6 +853,28 @@ export default function App() {
     const initialComments = payload.initialComment?.trim()
       ? [{ id: createId('cmt'), text: payload.initialComment.trim(), createdAt: nowIso }]
       : undefined;
+
+    if (payload.scheduledDate < todayKey && payload.type === 'one-off') {
+      mutatePastDayTasks(payload.scheduledDate, (tasks) => ({
+        tasks: [
+          ...tasks,
+          {
+            id: newId,
+            title: payload.title,
+            type: 'one-off',
+            category: payload.category,
+            priority: payload.priority,
+            status: 'active',
+            timeSpentSeconds: 0,
+            targetMinutes: payload.targetMinutes,
+            comments: initialComments,
+          },
+        ],
+      }));
+      showToast(`Added task to ${payload.scheduledDate}.`);
+      return;
+    }
+
     const shouldAutoAdjust =
       (payload.autoAdjustLowerTasks || state.settings.autoAdjustForClientPriority) &&
       payload.priority === 'high' &&
@@ -737,6 +977,25 @@ export default function App() {
     e.preventDefault();
     const trimmed = quickTitle.trim();
     if (!trimmed) return;
+    if (isChecklistPastDay) {
+      mutatePastDayTasks(targetChecklistDate, (tasks) => ({
+        tasks: [
+          ...tasks,
+          {
+            id: createId(quickType === 'recurring' ? 'rec' : 'todo'),
+            title: trimmed,
+            type: quickType,
+            category: quickCategory,
+            priority: quickPriority,
+            status: 'active',
+            timeSpentSeconds: 0,
+          },
+        ],
+      }));
+      setQuickTitle('');
+      showToast(`Added activity to ${targetChecklistDate}.`);
+      return;
+    }
     handleAddTask({
       title: trimmed,
       type: quickType,
@@ -749,8 +1008,26 @@ export default function App() {
 
   const handleToggleComplete = (task: UnifiedTaskView) => {
     const nowIso = new Date().toISOString();
+    const nextStatus = task.status === 'completed' ? 'active' : 'completed';
+
+    if (isChecklistPastDay) {
+      mutatePastDayTasks(targetChecklistDate, (tasks) => ({
+        tasks: tasks.map((t) =>
+          t.id === task.id
+            ? {
+                ...t,
+                status: nextStatus,
+                completedAt: nextStatus === 'completed' ? nowIso : undefined,
+                alternativeText: undefined,
+                justification: undefined,
+              }
+            : t
+        ),
+      }));
+      return;
+    }
+
     updateStateWithSnapshot((prev) => {
-      const nextStatus = task.status === 'completed' ? 'active' : 'completed';
       const stopActiveTimer =
         nextStatus === 'completed' && prev.activeTaskTimer?.taskId === task.id
           ? null
@@ -794,6 +1071,24 @@ export default function App() {
   };
 
   const handleSaveAlternative = (task: UnifiedTaskView, alternativeText: string) => {
+    if (isChecklistPastDay) {
+      mutatePastDayTasks(targetChecklistDate, (tasks) => ({
+        tasks: tasks.map((t) =>
+          t.id === task.id
+            ? {
+                ...t,
+                status: 'alternative' as const,
+                completedAt: undefined,
+                alternativeText,
+                justification: undefined,
+              }
+            : t
+        ),
+      }));
+      showToast('Alternative activity logged.');
+      return;
+    }
+
     updateStateWithSnapshot((prev) => {
       const stopActiveTimer =
         prev.activeTaskTimer?.taskId === task.id ? null : prev.activeTaskTimer;
@@ -828,6 +1123,24 @@ export default function App() {
   };
 
   const handleSaveJustification = (task: UnifiedTaskView, justification: string) => {
+    if (isChecklistPastDay) {
+      mutatePastDayTasks(targetChecklistDate, (tasks) => ({
+        tasks: tasks.map((t) =>
+          t.id === task.id
+            ? {
+                ...t,
+                status: 'skipped' as const,
+                completedAt: undefined,
+                alternativeText: undefined,
+                justification,
+              }
+            : t
+        ),
+      }));
+      showToast('Justification recorded.');
+      return;
+    }
+
     updateStateWithSnapshot((prev) => {
       const stopActiveTimer =
         prev.activeTaskTimer?.taskId === task.id ? null : prev.activeTaskTimer;
@@ -862,6 +1175,23 @@ export default function App() {
   };
 
   const handleRestoreActive = (task: UnifiedTaskView) => {
+    if (isChecklistPastDay) {
+      mutatePastDayTasks(targetChecklistDate, (tasks) => ({
+        tasks: tasks.map((t) =>
+          t.id === task.id
+            ? {
+                ...t,
+                status: 'active' as const,
+                completedAt: undefined,
+                alternativeText: undefined,
+                justification: undefined,
+              }
+            : t
+        ),
+      }));
+      return;
+    }
+
     updateStateWithSnapshot((prev) => {
       const updater = <
         T extends {
@@ -928,6 +1258,24 @@ export default function App() {
       scope: 'today-only' | 'template';
     }
   ) => {
+    if (isChecklistPastDay) {
+      mutatePastDayTasks(targetChecklistDate, (tasks) => ({
+        tasks: tasks.map((t) =>
+          t.id === task.id
+            ? {
+                ...t,
+                title: updates.title,
+                priority: updates.priority,
+                category: updates.category,
+                type: updates.type,
+              }
+            : t
+        ),
+      }));
+      showToast('Previous day activity updated.');
+      return;
+    }
+
     if (task.type === 'recurring' && updates.type === 'recurring' && updates.scope === 'today-only') {
       handleSetRecurringDayOverride(todayKey, task.id, {
         title: updates.title,
@@ -1034,6 +1382,18 @@ export default function App() {
   ) => {
     const cleaned = text.trim();
     if (!cleaned) return;
+    if (isChecklistPastDay) {
+      const nowIso = new Date().toISOString();
+      const newComment = { id: createId('cmt'), text: cleaned, createdAt: nowIso };
+      mutatePastDayTasks(targetChecklistDate, (tasks) => ({
+        tasks: tasks.map((t) =>
+          t.id === taskId ? { ...t, comments: [...(t.comments ?? []), newComment] } : t
+        ),
+      }));
+      showToast('Comment added.');
+      return;
+    }
+
     const nowIso = new Date().toISOString();
     const newComment = { id: createId('cmt'), text: cleaned, createdAt: nowIso };
     updateStateWithSnapshot((prev) => {
@@ -1056,6 +1416,24 @@ export default function App() {
   ) => {
     const cleaned = text.trim();
     if (!cleaned) return;
+    if (isChecklistPastDay) {
+      const nowIso = new Date().toISOString();
+      mutatePastDayTasks(targetChecklistDate, (tasks) => ({
+        tasks: tasks.map((t) =>
+          t.id === taskId
+            ? {
+                ...t,
+                comments: (t.comments ?? []).map((c) =>
+                  c.id === commentId ? { ...c, text: cleaned, updatedAt: nowIso } : c
+                ),
+              }
+            : t
+        ),
+      }));
+      showToast('Comment updated.');
+      return;
+    }
+
     const nowIso = new Date().toISOString();
     updateStateWithSnapshot((prev) => {
       const patch = <T extends { id: string; comments?: AppState['recurringTasks'][number]['comments'] }>(
@@ -1081,6 +1459,18 @@ export default function App() {
     taskType: TaskType,
     commentId: string
   ) => {
+    if (isChecklistPastDay) {
+      mutatePastDayTasks(targetChecklistDate, (tasks) => ({
+        tasks: tasks.map((t) => {
+          if (t.id !== taskId) return t;
+          const remaining = (t.comments ?? []).filter((c) => c.id !== commentId);
+          return { ...t, comments: remaining.length > 0 ? remaining : undefined };
+        }),
+      }));
+      showToast('Comment deleted.');
+      return;
+    }
+
     updateStateWithSnapshot((prev) => {
       const remove = <T extends { id: string; comments?: AppState['recurringTasks'][number]['comments'] }>(
         t: T
@@ -1254,6 +1644,25 @@ export default function App() {
   };
 
   const handleDeleteTask = (task: UnifiedTaskView) => {
+    if (isChecklistPastDay) {
+      mutatePastDayTasks(targetChecklistDate, (tasks, prevFocus) => {
+        const target = tasks.find((t) => t.id === task.id);
+        const removedSec = target?.timeSpentSeconds ?? 0;
+        return {
+          tasks: tasks.filter((t) => t.id !== task.id),
+          nextFocusSeconds: Math.max(0, prevFocus - removedSec),
+        };
+      });
+      setState((prev) => ({
+        ...prev,
+        oneOffTasks: prev.oneOffTasks.filter(
+          (t) => !(t.id === task.id && t.scheduledDate === targetChecklistDate)
+        ),
+      }));
+      showToast('Activity removed from past day.');
+      return;
+    }
+
     updateStateWithSnapshot((prev) => {
       const stopActiveTimer =
         prev.activeTaskTimer?.taskId === task.id ? null : prev.activeTaskTimer;
@@ -1643,9 +2052,54 @@ export default function App() {
 
   const renderChecklistWorkspace = () => (
     <div className="space-y-4">
-      {/* Carried-Over Past Day Tasks Banner */}
+      {/* Previous Day Editing Banner */}
       <AnimatePresence>
-        {overduePastTasks.length > 0 && (
+        {isChecklistPastDay && (
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/90 px-4 py-3 text-xs text-sky-950 dark:border-sky-900/60 dark:bg-sky-950/35 dark:text-sky-100"
+          >
+            <div className="flex items-start gap-2.5">
+              <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-[#0D8EFF]" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">
+                  Editing previous day: {formatFullDate(targetChecklistDate)}
+                </p>
+                <p className="mt-0.5 text-sky-800 dark:text-sky-300">
+                  Any task status, priority, time, or comment changes update this day&apos;s history &amp; comparison graphs immediately.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {state.recurringTasks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleLoadRoutinesIntoPastDay(targetChecklistDate)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-white px-3 py-1.5 text-xs font-medium text-sky-900 transition-colors hover:bg-sky-100 dark:border-sky-800 dark:bg-slate-900 dark:text-sky-200"
+                >
+                  <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Load Daily Routines</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setDashboardDateKey(todayKey)}
+                className="rounded-lg bg-[#0D8EFF] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0A7AE0]"
+              >
+                Back to Today
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Carried-Over Past Day Tasks Banner (Live Today Only) */}
+      <AnimatePresence>
+        {!isChecklistPastDay && overduePastTasks.length > 0 && (
           <motion.div
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
@@ -1909,13 +2363,17 @@ export default function App() {
       {filteredTasks.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white/70 px-6 py-12 text-center dark:border-slate-800 dark:bg-slate-900/50">
           <p className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-            {unifiedTasks.length === 0
-              ? 'No tasks added yet'
+            {checklistSourceTasks.length === 0
+              ? isChecklistPastDay
+                ? `No activities recorded for ${targetChecklistDate}`
+                : 'No tasks added yet'
               : 'No tasks match your active filters'}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {unifiedTasks.length === 0
-              ? 'Add your own recurring routines, one-time tasks, or client work above.'
+            {checklistSourceTasks.length === 0
+              ? isChecklistPastDay
+                ? 'Add an activity above or load your daily routine templates to backfill this day.'
+                : 'Add your own recurring routines, one-time tasks, or client work above.'
               : 'Clear search or switch filters to see your tasks.'}
           </p>
           {hasActiveFilters ? (
@@ -1930,6 +2388,15 @@ export default function App() {
               className="mt-4 rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               Clear Filters
+            </button>
+          ) : isChecklistPastDay && state.recurringTasks.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => handleLoadRoutinesIntoPastDay(targetChecklistDate)}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#0D8EFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0A7AE0]"
+            >
+              <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Load Daily Routines for This Day</span>
             </button>
           ) : (
             <button
@@ -1949,7 +2416,8 @@ export default function App() {
                 key={task.id}
                 task={task}
                 privacyBlur={state.settings.privacyBlur}
-                isTimerRunning={state.activeTaskTimer?.taskId === task.id}
+                isPastDay={isChecklistPastDay}
+                isTimerRunning={!isChecklistPastDay && state.activeTaskTimer?.taskId === task.id}
                 activeClientTasks={activeHighClientTasks}
                 minJustificationLength={state.settings.minJustificationLength}
                 onToggleComplete={handleToggleComplete}
@@ -2058,24 +2526,38 @@ export default function App() {
             <div className="space-y-6">
               <DashboardOverview
                 todayKey={todayKey}
-                tasks={unifiedTasks}
+                selectedDateKey={dashboardDateKey}
+                tasks={dashboardTasks}
                 historyByDate={state.historyByDate}
                 streak={streak}
-                todayFocusSeconds={todayFocusSeconds}
-                activeTimerTaskTitle={activeTimerTask?.title}
+                selectedDayFocusSeconds={dashboardFocusSeconds}
+                activeTimerTaskTitle={
+                  isEditingPastDashboard ? undefined : activeTimerTask?.title
+                }
                 privacyBlur={state.settings.privacyBlur}
+                assumeZeroForUntrackedTasks={state.settings.assumeZeroForUntrackedTasks}
+                onToggleAssumeZero={(next) =>
+                  setState((prev) => ({
+                    ...prev,
+                    settings: {
+                      ...prev.settings,
+                      assumeZeroForUntrackedTasks: next,
+                    },
+                  }))
+                }
+                onSelectDateKey={(nextDateKey) => setDashboardDateKey(nextDateKey)}
               />
 
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
                 <div className="lg:col-span-8">{renderChecklistWorkspace()}</div>
                 <div className="space-y-5 lg:col-span-4">
                   <WaterTrackerCard
-                    todayKey={todayKey}
-                    waterEntry={state.waterByDate[todayKey]}
+                    todayKey={dashboardDateKey}
+                    waterEntry={state.waterByDate[dashboardDateKey]}
                     onUpdateWater={handleUpdateWater}
                   />
                   <DailyNotesPanel
-                    todayKey={todayKey}
+                    todayKey={dashboardDateKey}
                     notesByDate={state.notesByDate}
                     privacyBlur={state.settings.privacyBlur}
                     onUpdateNote={handleUpdateNote}
@@ -2151,6 +2633,10 @@ export default function App() {
               onEditHistoryTaskComment={handleEditHistoryTaskComment}
               onDeleteHistoryTaskComment={handleDeleteHistoryTaskComment}
               onDeleteDay={handleDeleteDay}
+              onOpenDateInDashboard={(dateKey) => {
+                setDashboardDateKey(dateKey);
+                setActiveTab('dashboard');
+              }}
             />
           )}
 
@@ -2186,12 +2672,14 @@ export default function App() {
               onImportState={(imported) => {
                 const { state: rolled } = applyDateRollover(imported);
                 setState(rolled);
+                setDashboardDateKey(rolled.lastActiveDate);
                 showToast('Backup data restored.');
               }}
               onResetAllData={() => {
                 setGeneralTimerRunning(false);
                 const empty = createEmptyState(state.settings.theme);
                 setState(empty);
+                setDashboardDateKey(empty.lastActiveDate);
                 showToast('All local data cleared.');
               }}
             />
@@ -2201,7 +2689,7 @@ export default function App() {
 
       <TaskComposerModal
         open={isNewTaskModalOpen}
-        defaultDate={todayKey}
+        defaultDate={targetChecklistDate}
         onClose={() => setIsNewTaskModalOpen(false)}
         onSubmit={handleAddTask}
       />

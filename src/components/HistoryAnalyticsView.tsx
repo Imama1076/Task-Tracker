@@ -4,6 +4,7 @@ import {
   Briefcase,
   Calendar,
   CheckCircle2,
+  Edit3,
   Flame,
   MessageSquare,
   MessageSquareWarning,
@@ -31,6 +32,7 @@ interface HistoryAnalyticsViewProps {
   ) => void;
   onDeleteHistoryTaskComment: (dateKey: string, taskId: string, commentId: string) => void;
   onDeleteDay: (dateKey: string) => void;
+  onOpenDateInDashboard: (dateKey: string) => void;
 }
 
 export function HistoryAnalyticsView({
@@ -43,6 +45,7 @@ export function HistoryAnalyticsView({
   onEditHistoryTaskComment,
   onDeleteHistoryTaskComment,
   onDeleteDay,
+  onOpenDateInDashboard,
 }: HistoryAnalyticsViewProps) {
   const recent14Keys = getRecentDateKeys(14, todayKey);
   const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
@@ -242,12 +245,21 @@ export function HistoryAnalyticsView({
                 {formatFullDate(selectedDateKey)}
               </h3>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {selectedEntry && (
                 <span className="font-mono text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-300">
                   {selectedEntry.completionRate}% · {formatFocusDuration(selectedEntry.focusSeconds ?? 0)}
                 </span>
               )}
+              <button
+                type="button"
+                onClick={() => onOpenDateInDashboard(selectedDateKey)}
+                title={`Open ${selectedDateKey} in Dashboard to edit activities or timers`}
+                className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50/70 px-2.5 py-1 text-xs font-medium text-[#0D8EFF] transition-colors hover:bg-sky-100 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-300 dark:hover:bg-sky-950/70"
+              >
+                <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Edit in Dashboard</span>
+              </button>
               {(selectedEntry || selectedNote) && (
                 <button
                   type="button"

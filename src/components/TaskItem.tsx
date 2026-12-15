@@ -28,6 +28,7 @@ import { CommentsThread } from './CommentsThread';
 interface TaskItemProps {
   task: UnifiedTaskView;
   privacyBlur?: boolean;
+  isPastDay?: boolean;
   isTimerRunning: boolean;
   activeClientTasks: UnifiedTaskView[];
   minJustificationLength: number;
@@ -88,6 +89,7 @@ const PRIORITY_TEXT: Record<Priority, { label: string; className: string }> = {
 export function TaskItem({
   task,
   privacyBlur = false,
+  isPastDay = false,
   isTimerRunning,
   activeClientTasks,
   minJustificationLength,
@@ -302,7 +304,7 @@ export function TaskItem({
                 </select>
               </div>
 
-              {task.type === 'recurring' && editType === 'recurring' && (
+              {!isPastDay && task.type === 'recurring' && editType === 'recurring' && (
                 <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950">
                   <span className="font-medium text-slate-700 dark:text-slate-300">
                     Apply change to:
@@ -331,7 +333,7 @@ export function TaskItem({
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-2">
-                {task.type === 'recurring' ? (
+                {!isPastDay && task.type === 'recurring' ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -594,24 +596,46 @@ export function TaskItem({
                 Comment{task.comments && task.comments.length > 0 ? ` (${task.comments.length})` : ''}
               </span>
             </button>
-            {/* Quick Task Timer Play/Pause */}
+            {/* Quick Task Timer Play/Pause or Past-Day Time Log */}
             <button
               type="button"
-              onClick={() => onToggleTaskTimer(task)}
-              title={isTimerRunning ? 'Pause task timer' : 'Start timer for this task'}
-              aria-label={isTimerRunning ? `Pause timer for ${task.title}` : `Start timer for ${task.title}`}
+              onClick={() => {
+                if (isPastDay) {
+                  setIsExpanded((v) => !v);
+                } else {
+                  onToggleTaskTimer(task);
+                }
+              }}
+              title={
+                isPastDay
+                  ? 'Log or edit time spent on this task'
+                  : isTimerRunning
+                  ? 'Pause task timer'
+                  : 'Start timer for this task'
+              }
+              aria-label={
+                isPastDay
+                  ? `Log time for ${task.title}`
+                  : isTimerRunning
+                  ? `Pause timer for ${task.title}`
+                  : `Start timer for ${task.title}`
+              }
               className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 isTimerRunning
                   ? 'bg-[#0D8EFF] text-white'
                   : 'text-slate-500 hover:bg-sky-50 hover:text-sky-700 dark:text-slate-400 dark:hover:bg-sky-950/50 dark:hover:text-sky-300'
               }`}
             >
-              {isTimerRunning ? (
+              {isPastDay ? (
+                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : isTimerRunning ? (
                 <Pause className="h-3.5 w-3.5" aria-hidden="true" />
               ) : (
                 <Play className="h-3.5 w-3.5" aria-hidden="true" />
               )}
-              <span className="hidden lg:inline">{isTimerRunning ? 'Running' : 'Timer'}</span>
+              <span className="hidden lg:inline">
+                {isPastDay ? 'Log Time' : isTimerRunning ? 'Running' : 'Timer'}
+              </span>
             </button>
 
             {task.status === 'active' && (
@@ -720,27 +744,29 @@ export function TaskItem({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onToggleTaskTimer(task)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold text-white transition-colors ${
-                    isTimerRunning
-                      ? 'bg-slate-800 hover:bg-slate-700 dark:bg-slate-700'
-                      : 'bg-[#0D8EFF] hover:bg-[#0A7AE0]'
-                  }`}
-                >
-                  {isTimerRunning ? (
-                    <>
-                      <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Pause Timer</span>
-                    </>
-                  ) : (
-                    <>
-                      <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Start Timer</span>
-                    </>
-                  )}
-                </button>
+                {!isPastDay && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleTaskTimer(task)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold text-white transition-colors ${
+                      isTimerRunning
+                        ? 'bg-slate-800 hover:bg-slate-700 dark:bg-slate-700'
+                        : 'bg-[#0D8EFF] hover:bg-[#0A7AE0]'
+                    }`}
+                  >
+                    {isTimerRunning ? (
+                      <>
+                        <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Pause Timer</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Start Timer</span>
+                      </>
+                    )}
+                  </button>
+                )}
 
                 <button
                   type="button"

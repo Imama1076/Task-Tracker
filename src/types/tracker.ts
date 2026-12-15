@@ -141,6 +141,8 @@ export interface DailyHistoryTaskSnapshot {
   priority: Priority;
   status: TaskOutcomeStatus;
   timeSpentSeconds: number;
+  targetMinutes?: number;
+  completedAt?: string;
   alternativeText?: string;
   justification?: string;
   comments?: TaskComment[];
@@ -164,6 +166,7 @@ export interface AppSettings {
   theme: 'light' | 'dark';
   autoArchiveCompletedOneOffs: boolean;
   autoAdjustForClientPriority: boolean;
+  assumeZeroForUntrackedTasks: boolean;
   minJustificationLength: number;
   privacyBlur: boolean;
   passcodeHash?: string;
