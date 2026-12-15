@@ -254,11 +254,11 @@ export function HistoryAnalyticsView({
               <button
                 type="button"
                 onClick={() => onOpenDateInDashboard(selectedDateKey)}
-                title={`Open ${selectedDateKey} in Dashboard to edit activities or timers`}
+                title={`Open ${selectedDateKey} in Daily Tasks to add, remove, or edit activities`}
                 className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50/70 px-2.5 py-1 text-xs font-medium text-[#0D8EFF] transition-colors hover:bg-sky-100 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-300 dark:hover:bg-sky-950/70"
               >
                 <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Edit in Dashboard</span>
+                <span>Edit in Daily Tasks</span>
               </button>
               {(selectedEntry || selectedNote) && (
                 <button

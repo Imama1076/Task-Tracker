@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   ArrowDownRight,
+  ArrowRight,
   ArrowUpRight,
   Calendar,
   ChevronLeft,
@@ -30,6 +31,7 @@ interface DashboardOverviewProps {
   assumeZeroForUntrackedTasks: boolean;
   onToggleAssumeZero: (next: boolean) => void;
   onSelectDateKey: (dateKey: string) => void;
+  onOpenTasksTab: () => void;
 }
 
 export function DashboardOverview({
@@ -44,6 +46,7 @@ export function DashboardOverview({
   assumeZeroForUntrackedTasks,
   onToggleAssumeZero,
   onSelectDateKey,
+  onOpenTasksTab,
 }: DashboardOverviewProps) {
   const [chartSpan, setChartSpan] = useState<7 | 14>(7);
   const [chartMetric, setChartMetric] = useState<'tasks' | 'time'>('time');
@@ -238,30 +241,41 @@ export function DashboardOverview({
 
           <span className="text-xs text-slate-500 dark:text-slate-400">
             {isViewingToday ? (
-              <span>Live Today</span>
+              <span>Today&apos;s Analytics</span>
             ) : (
-              <span className="font-medium text-amber-700 dark:text-amber-400">
-                Editing {formatFullDate(selectedDateKey)}
+              <span className="font-medium text-sky-700 dark:text-sky-400">
+                Analytics: {formatFullDate(selectedDateKey)}
               </span>
             )}
           </span>
         </div>
 
-        {/* Untracked Time Assumption Toggle (ON by default) */}
-        <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs transition-colors hover:border-[#0D8EFF] dark:border-slate-700 dark:bg-slate-800/80">
-          <input
-            type="checkbox"
-            checked={assumeZeroForUntrackedTasks}
-            onChange={(e) => onToggleAssumeZero(e.target.checked)}
-            className="h-4 w-4 rounded border-slate-300 text-[#0D8EFF] accent-[#0D8EFF] focus:ring-[#0D8EFF]"
-          />
-          <span className="font-medium text-slate-800 dark:text-slate-200">
-            Assume 0m for untracked tasks
-          </span>
-          <span className="hidden xl:inline text-[11px] text-slate-500 dark:text-slate-400">
-            ({assumeZeroForUntrackedTasks ? '0m included in pace' : 'Timed tasks only'})
-          </span>
-        </label>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Untracked Time Assumption Toggle (ON by default) */}
+          <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs transition-colors hover:border-[#0D8EFF] dark:border-slate-700 dark:bg-slate-800/80">
+            <input
+              type="checkbox"
+              checked={assumeZeroForUntrackedTasks}
+              onChange={(e) => onToggleAssumeZero(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-[#0D8EFF] accent-[#0D8EFF] focus:ring-[#0D8EFF]"
+            />
+            <span className="font-medium text-slate-800 dark:text-slate-200">
+              Assume 0m for untracked tasks
+            </span>
+            <span className="hidden xl:inline text-[11px] text-slate-500 dark:text-slate-400">
+              ({assumeZeroForUntrackedTasks ? '0m included in pace' : 'Timed tasks only'})
+            </span>
+          </label>
+
+          <button
+            type="button"
+            onClick={onOpenTasksTab}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D8EFF] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0A7AE0] whitespace-nowrap shrink-0"
+          >
+            <span>Edit Tasks</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
       {/* 5-Column KPI Strip */}
@@ -513,42 +527,88 @@ export function DashboardOverview({
             )}
           </div>
 
-          {/* Right: Per-Task Time Breakdown (respects Assume 0m toggle) */}
+          {/* Right: Per-Activity Analytics Breakdown (respects Assume 0m toggle) */}
           <div className="flex flex-col justify-between lg:col-span-7">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                Task Time Breakdown ({selectedLabel})
+                Per-Activity Analytics ({selectedLabel})
               </h3>
-              <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                Avg:{' '}
-                <strong className="text-slate-800 dark:text-slate-200">
-                  {formatShortHoursMinutes(selectedAvgSeconds)}
-                </strong>
-                /task
-              </span>
+              <div className="flex items-center gap-3">
+                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                  Avg:{' '}
+                  <strong className="text-slate-800 dark:text-slate-200">
+                    {formatShortHoursMinutes(selectedAvgSeconds)}
+                  </strong>
+                  /task
+                </span>
+                <button
+                  type="button"
+                  onClick={onOpenTasksTab}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0D8EFF] hover:underline"
+                >
+                  <span>Open Daily Tasks</span>
+                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </div>
             </div>
 
             {visibleTaskBreakdown.length === 0 ? (
-              <div className="mt-3 flex flex-1 items-center justify-center rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                {tasks.length === 0
-                  ? `No tasks logged for ${selectedLabel} yet.`
-                  : 'No timed tasks yet. Check "Assume 0m for untracked tasks" or log time on a task.'}
+              <div className="mt-3 flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                <span>
+                  {tasks.length === 0
+                    ? `No activities logged for ${selectedLabel} yet.`
+                    : 'No timed tasks yet. Check "Assume 0m for untracked tasks" or log time in Daily Tasks.'}
+                </span>
+                <button
+                  type="button"
+                  onClick={onOpenTasksTab}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-[#0D8EFF] hover:text-[#0D8EFF] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  <span>Manage in Daily Tasks</span>
+                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                </button>
               </div>
             ) : (
-              <div className="mt-3 max-h-48 space-y-2.5 overflow-y-auto pr-1">
+              <div className="mt-3 max-h-56 space-y-2.5 overflow-y-auto pr-1">
                 {visibleTaskBreakdown.map((task) => {
                   const secs = task.timeSpentSeconds ?? 0;
                   const pct = secs > 0 ? Math.max(4, Math.round((secs / maxTaskSeconds) * 100)) : 0;
+                  const statusLabel =
+                    task.status === 'completed'
+                      ? 'Done'
+                      : task.status === 'alternative'
+                      ? 'Alternative'
+                      : task.status === 'skipped'
+                      ? 'Justified'
+                      : task.status === 'client_deferred'
+                      ? 'Adjusted'
+                      : 'Active';
+                  const statusTone =
+                    task.status === 'completed'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : task.status === 'alternative'
+                      ? 'text-cyan-600 dark:text-cyan-400'
+                      : task.status === 'skipped'
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : task.status === 'client_deferred'
+                      ? 'text-sky-600 dark:text-sky-400'
+                      : 'text-slate-500 dark:text-slate-400';
+
                   return (
                     <div key={task.id} className="space-y-1">
                       <div className="flex items-center justify-between gap-3 text-xs">
-                        <span
-                          className={`truncate font-medium text-slate-800 dark:text-slate-200 ${
-                            privacyBlur ? 'blur-[4px] select-none' : ''
-                          }`}
-                        >
-                          {task.title}
-                        </span>
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span
+                            className={`truncate font-medium text-slate-800 dark:text-slate-200 ${
+                              privacyBlur ? 'blur-[4px] select-none' : ''
+                            }`}
+                          >
+                            {task.title}
+                          </span>
+                          <span className={`shrink-0 text-[11px] font-medium ${statusTone}`}>
+                            {statusLabel}
+                          </span>
+                        </div>
                         <span
                           className={`shrink-0 font-mono tabular-nums ${
                             secs > 0

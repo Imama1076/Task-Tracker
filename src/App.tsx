@@ -4,6 +4,8 @@ import {
   Briefcase,
   Calendar,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Plus,
   Repeat,
   Search,
@@ -37,7 +39,7 @@ import {
   WeeklyGoal,
   WorkspaceTab,
 } from './types/tracker';
-import { formatFullDate, getLocalDateKey, getWeekStartKey } from './utils/date';
+import { formatFullDate, getLocalDateKey, getWeekStartKey, shiftDateKey } from './utils/date';
 import {
   applyDateRollover,
   buildDailySnapshot,
@@ -326,8 +328,8 @@ export default function App() {
     return [...recurring, ...oneOffs];
   }, [state.recurringTasks, state.oneOffTasks, state.recurringOverridesByDate, todayKey]);
 
-  const isEditingPastDashboard = activeTab === 'dashboard' && dashboardDateKey < todayKey;
-  const targetChecklistDate = activeTab === 'dashboard' ? dashboardDateKey : todayKey;
+  const isEditingPastDashboard = dashboardDateKey < todayKey;
+  const targetChecklistDate = dashboardDateKey;
   const isChecklistPastDay = targetChecklistDate < todayKey;
 
   const dashboardPastTasks: UnifiedTaskView[] = useMemo(() => {
@@ -2050,9 +2052,92 @@ export default function App() {
     [unifiedTasks, todayKey]
   );
 
-  const renderChecklistWorkspace = () => (
-    <div className="space-y-4">
-      {/* Previous Day Editing Banner */}
+  const renderChecklistWorkspace = () => {
+    const yesterdayKey = shiftDateKey(todayKey, -1);
+    return (
+      <div className="space-y-4">
+        {/* Daily Tasks Day Switcher (Previous / Yesterday / Today / Date Picker) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => setDashboardDateKey(shiftDateKey(targetChecklistDate, -1))}
+                title="Switch to previous day to add, remove, or edit tasks"
+                className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-white hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-900 dark:hover:text-white"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Previous</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setDashboardDateKey(yesterdayKey)}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  targetChecklistDate === yesterdayKey
+                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+              >
+                Yesterday
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setDashboardDateKey(todayKey)}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  !isChecklistPastDay
+                    ? 'bg-[#0D8EFF] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+              >
+                Today
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = shiftDateKey(targetChecklistDate, 1);
+                  if (next <= todayKey) setDashboardDateKey(next);
+                }}
+                disabled={!isChecklistPastDay}
+                title="Go to next day"
+                aria-label="Next day"
+                className="rounded-md p-1.5 text-slate-600 transition-colors hover:bg-white hover:text-slate-900 disabled:opacity-35 disabled:hover:bg-transparent dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-white"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+              <Calendar className="h-3.5 w-3.5 text-[#0D8EFF]" aria-hidden="true" />
+              <input
+                type="date"
+                max={todayKey}
+                value={targetChecklistDate}
+                onChange={(e) => {
+                  if (e.target.value && e.target.value <= todayKey) {
+                    setDashboardDateKey(e.target.value);
+                  }
+                }}
+                aria-label="Select task date"
+                className="bg-transparent font-mono text-xs text-slate-800 focus:outline-none dark:text-slate-100"
+              />
+            </label>
+          </div>
+
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            {isChecklistPastDay ? (
+              <span className="font-medium text-sky-700 dark:text-sky-400">
+                Editing {formatFullDate(targetChecklistDate)}
+              </span>
+            ) : (
+              <span>Live Today · {formatFullDate(todayKey)}</span>
+            )}
+          </span>
+        </div>
+
+        {/* Previous Day Editing Banner */}
       <AnimatePresence>
         {isChecklistPastDay && (
           <motion.div
@@ -2445,7 +2530,8 @@ export default function App() {
         </div>
       )}
     </div>
-  );
+    );
+  };
 
   const hasPasscode = Boolean(state.settings.passcodeHash && state.settings.passcodeSalt);
 
@@ -2523,49 +2609,30 @@ export default function App() {
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
           {activeTab === 'dashboard' && (
-            <div className="space-y-6">
-              <DashboardOverview
-                todayKey={todayKey}
-                selectedDateKey={dashboardDateKey}
-                tasks={dashboardTasks}
-                historyByDate={state.historyByDate}
-                streak={streak}
-                selectedDayFocusSeconds={dashboardFocusSeconds}
-                activeTimerTaskTitle={
-                  isEditingPastDashboard ? undefined : activeTimerTask?.title
-                }
-                privacyBlur={state.settings.privacyBlur}
-                assumeZeroForUntrackedTasks={state.settings.assumeZeroForUntrackedTasks}
-                onToggleAssumeZero={(next) =>
-                  setState((prev) => ({
-                    ...prev,
-                    settings: {
-                      ...prev.settings,
-                      assumeZeroForUntrackedTasks: next,
-                    },
-                  }))
-                }
-                onSelectDateKey={(nextDateKey) => setDashboardDateKey(nextDateKey)}
-              />
-
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-                <div className="lg:col-span-8">{renderChecklistWorkspace()}</div>
-                <div className="space-y-5 lg:col-span-4">
-                  <WaterTrackerCard
-                    todayKey={dashboardDateKey}
-                    waterEntry={state.waterByDate[dashboardDateKey]}
-                    onUpdateWater={handleUpdateWater}
-                  />
-                  <DailyNotesPanel
-                    todayKey={dashboardDateKey}
-                    notesByDate={state.notesByDate}
-                    privacyBlur={state.settings.privacyBlur}
-                    onUpdateNote={handleUpdateNote}
-                    onClearNote={handleClearNote}
-                  />
-                </div>
-              </div>
-            </div>
+            <DashboardOverview
+              todayKey={todayKey}
+              selectedDateKey={dashboardDateKey}
+              tasks={dashboardTasks}
+              historyByDate={state.historyByDate}
+              streak={streak}
+              selectedDayFocusSeconds={dashboardFocusSeconds}
+              activeTimerTaskTitle={
+                isEditingPastDashboard ? undefined : activeTimerTask?.title
+              }
+              privacyBlur={state.settings.privacyBlur}
+              assumeZeroForUntrackedTasks={state.settings.assumeZeroForUntrackedTasks}
+              onToggleAssumeZero={(next) =>
+                setState((prev) => ({
+                  ...prev,
+                  settings: {
+                    ...prev.settings,
+                    assumeZeroForUntrackedTasks: next,
+                  },
+                }))
+              }
+              onSelectDateKey={(nextDateKey) => setDashboardDateKey(nextDateKey)}
+              onOpenTasksTab={() => setActiveTab('tasks')}
+            />
           )}
 
           {activeTab === 'tasks' && renderChecklistWorkspace()}
@@ -2635,7 +2702,7 @@ export default function App() {
               onDeleteDay={handleDeleteDay}
               onOpenDateInDashboard={(dateKey) => {
                 setDashboardDateKey(dateKey);
-                setActiveTab('dashboard');
+                setActiveTab('tasks');
               }}
             />
           )}
