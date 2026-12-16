@@ -15,6 +15,7 @@ import {
   formatFullDate,
   formatReadableDate,
   getRecentDateKeys,
+  parseDateKey,
   shiftDateKey,
 } from '../utils/date';
 import { formatShortHoursMinutes } from '../utils/storage';
@@ -48,7 +49,7 @@ export function DashboardOverview({
   onSelectDateKey,
   onOpenTasksTab,
 }: DashboardOverviewProps) {
-  const [chartSpan, setChartSpan] = useState<7 | 14>(7);
+  const [chartSpan, setChartSpan] = useState<'all' | 7 | 14>('all');
   const [chartMetric, setChartMetric] = useState<'tasks' | 'time'>('time');
   const [hoveredDateKey, setHoveredDateKey] = useState<string | null>(null);
 
@@ -138,21 +139,119 @@ export function DashboardOverview({
 
   let cumulativeOffset = 0;
 
-  // Bar Chart data (end anchored at todayKey so user can click any recent day)
-  const recentKeys = getRecentDateKeys(chartSpan, todayKey);
-  const maxBarValue = Math.max(
-    1,
-    ...recentKeys.map((k) => {
+  // Line Graph timeline: 'all' spans from earliest recorded active day through todayKey
+  const getDaySeconds = (dateKey: string): number => {
+    if (dateKey === selectedDateKey) return totalTrackedSelectedSeconds;
+    const entry = historyByDate[dateKey];
+    if (!entry) return 0;
+    const sumTasks = entry.tasks.reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0);
+    return Math.max(entry.focusSeconds ?? 0, sumTasks);
+  };
+
+  const activeRecordedKeys = Object.keys(historyByDate)
+    .filter((k) => {
+      if (k > todayKey) return false;
       const entry = historyByDate[k];
-      if (!entry && k !== selectedDateKey) return 0;
-      if (chartMetric === 'time') {
-        const secs =
-          k === selectedDateKey ? totalTrackedSelectedSeconds : entry?.focusSeconds ?? 0;
-        return Math.ceil(secs / 60);
-      }
-      return k === selectedDateKey ? total : entry?.totalCount ?? 0;
+      return Boolean(entry && (entry.tasks.length > 0 || (entry.focusSeconds ?? 0) > 0));
     })
-  );
+    .sort();
+  if (
+    selectedDateKey <= todayKey &&
+    (totalTrackedSelectedSeconds > 0 || total > 0) &&
+    !activeRecordedKeys.includes(selectedDateKey)
+  ) {
+    activeRecordedKeys.push(selectedDateKey);
+    activeRecordedKeys.sort();
+  }
+
+  const allTimelineKeys: string[] = (() => {
+    const earliest = activeRecordedKeys[0];
+    if (!earliest || earliest === todayKey) {
+      return [shiftDateKey(todayKey, -1), todayKey];
+    }
+    const span: string[] = [];
+    let cursor = earliest;
+    let guard = 0;
+    while (cursor <= todayKey && guard < 366) {
+      span.push(cursor);
+      cursor = shiftDateKey(cursor, 1);
+      guard++;
+    }
+    return span;
+  })();
+
+  const chartKeys =
+    chartSpan === 'all' ? allTimelineKeys : getRecentDateKeys(chartSpan, todayKey);
+
+  const chartPoints = chartKeys.map((dateKey) => {
+    const entry = historyByDate[dateKey];
+    const isSelected = dateKey === selectedDateKey;
+    const secs = getDaySeconds(dateKey);
+    const exactMinutes = secs / 60;
+    const roundedMinutes = Math.round(exactMinutes);
+    const doneVal = isSelected
+      ? completed + alternative
+      : entry
+      ? entry.completedCount + entry.alternativeCount
+      : 0;
+    return {
+      dateKey,
+      secs,
+      exactMinutes,
+      roundedMinutes,
+      doneVal,
+      val: chartMetric === 'time' ? exactMinutes : doneVal,
+    };
+  });
+
+  const rawMaxChartVal = Math.max(0, ...chartPoints.map((p) => p.val));
+  const yAxisMax =
+    chartMetric === 'time'
+      ? rawMaxChartVal <= 15
+        ? 15
+        : rawMaxChartVal <= 30
+        ? 30
+        : rawMaxChartVal <= 60
+        ? 60
+        : rawMaxChartVal <= 120
+        ? 120
+        : rawMaxChartVal <= 240
+        ? 240
+        : Math.ceil(rawMaxChartVal / 90) * 90
+      : Math.max(3, Math.ceil(rawMaxChartVal / 3) * 3);
+
+  const yTicks = [0, yAxisMax / 3, (yAxisMax * 2) / 3, yAxisMax];
+
+  const svgWidth = 640;
+  const svgHeight = 224;
+  const padLeft = 52;
+  const padRight = 24;
+  const padTop = 22;
+  const padBottom = 34;
+  const plotWidth = svgWidth - padLeft - padRight;
+  const plotHeight = svgHeight - padTop - padBottom;
+
+  const plottedNodes = chartPoints.map((pt, idx) => {
+    const x =
+      chartPoints.length <= 1
+        ? padLeft + plotWidth / 2
+        : padLeft + (idx / (chartPoints.length - 1)) * plotWidth;
+    const clampedRatio = yAxisMax > 0 ? Math.min(1, pt.val / yAxisMax) : 0;
+    const y = padTop + plotHeight - clampedRatio * plotHeight;
+    return { ...pt, x, y, idx };
+  });
+
+  const linePath = plottedNodes
+    .map((n, i) => `${i === 0 ? 'M' : 'L'} ${n.x.toFixed(1)} ${n.y.toFixed(1)}`)
+    .join(' ');
+  const areaPath =
+    plottedNodes.length > 0
+      ? `${linePath} L ${plottedNodes[plottedNodes.length - 1].x.toFixed(1)} ${(
+          padTop + plotHeight
+        ).toFixed(1)} L ${plottedNodes[0].x.toFixed(1)} ${(padTop + plotHeight).toFixed(1)} Z`
+      : '';
+
+  const totalPeriodSeconds = chartPoints.reduce((sum, p) => sum + p.secs, 0);
 
   // Comparison chart scale (SVG dual bar comparison between Previous Day and Selected Day)
   const maxComparisonMinutes = Math.max(
@@ -757,47 +856,45 @@ export function DashboardOverview({
           </div>
         </section>
 
-        {/* Rounded Bar Chart Card: Tasks or Time Tracking Analytics (click any bar to edit that day!) */}
+        {/* Full-Timeline Line Graph: Time Tracking or Completion Analytics */}
         <section className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
-                {chartMetric === 'time' ? 'Time Tracking Analytics' : 'Completion Analytics'}
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+                  {chartMetric === 'time' ? 'Time Tracking Line Graph' : 'Completion Line Graph'}
+                </h2>
+                {chartMetric === 'time' && (
+                  <span className="font-mono text-xs font-semibold tabular-nums text-[#0D8EFF]">
+                    {formatShortHoursMinutes(totalPeriodSeconds)} total
+                  </span>
+                )}
+              </div>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                {hoveredDateKey && (historyByDate[hoveredDateKey] || hoveredDateKey === selectedDateKey)
-                  ? chartMetric === 'time'
-                    ? `${formatReadableDate(hoveredDateKey, todayKey)}: ${formatShortHoursMinutes(
-                        hoveredDateKey === selectedDateKey
-                          ? totalTrackedSelectedSeconds
-                          : historyByDate[hoveredDateKey]?.focusSeconds ?? 0
-                      )} tracked (click to edit)`
-                    : `${formatReadableDate(hoveredDateKey, todayKey)}: ${
-                        hoveredDateKey === selectedDateKey
-                          ? completed
-                          : historyByDate[hoveredDateKey]?.completedCount ?? 0
-                      } done, ${
-                        hoveredDateKey === selectedDateKey
-                          ? alternative
-                          : historyByDate[hoveredDateKey]?.alternativeCount ?? 0
-                      } alternative (click to edit)`
-                  : 'Click any day column below to view or edit that day'}
+                {(() => {
+                  const activeKey = hoveredDateKey ?? selectedDateKey;
+                  const activeNode = plottedNodes.find((n) => n.dateKey === activeKey);
+                  if (activeNode) {
+                    const readable = formatReadableDate(activeNode.dateKey, todayKey);
+                    return chartMetric === 'time'
+                      ? `${readable}: ${formatShortHoursMinutes(activeNode.secs)} tracked (${
+                          chartSpan === 'all'
+                            ? `full span from ${formatReadableDate(chartKeys[0], todayKey)}`
+                            : `last ${chartSpan} days`
+                        })`
+                      : `${readable}: ${activeNode.doneVal} tasks done (${
+                          chartSpan === 'all'
+                            ? `full span from ${formatReadableDate(chartKeys[0], todayKey)}`
+                            : `last ${chartSpan} days`
+                        })`;
+                  }
+                  return 'Click any point on the line to inspect or switch to that day';
+                })()}
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setChartMetric('tasks')}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                    chartMetric === 'tasks'
-                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
-                  }`}
-                >
-                  Tasks
-                </button>
                 <button
                   type="button"
                   onClick={() => setChartMetric('time')}
@@ -809,9 +906,31 @@ export function DashboardOverview({
                 >
                   Time
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setChartMetric('tasks')}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                    chartMetric === 'tasks'
+                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+                  }`}
+                >
+                  Tasks
+                </button>
               </div>
 
               <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setChartSpan('all')}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                    chartSpan === 'all'
+                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+                  }`}
+                >
+                  All
+                </button>
                 <button
                   type="button"
                   onClick={() => setChartSpan(7)}
@@ -838,104 +957,192 @@ export function DashboardOverview({
             </div>
           </div>
 
-          <div
-            className={`mt-6 grid items-end gap-2.5 h-48 ${
-              chartSpan === 7 ? 'grid-cols-7' : 'grid-cols-14'
-            }`}
-          >
-            {recentKeys.map((dateKey) => {
-              const entry = historyByDate[dateKey];
-              const isSelected = dateKey === selectedDateKey;
-              const daySeconds = isSelected
-                ? totalTrackedSelectedSeconds
-                : entry?.focusSeconds ?? 0;
-              const dayMinutes = Math.round(daySeconds / 60);
-
-              const val =
+          <div className="mt-4 w-full">
+            <svg
+              viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+              role="img"
+              aria-label={
                 chartMetric === 'time'
-                  ? dayMinutes
-                  : isSelected
-                  ? completed + alternative
-                  : entry
-                  ? entry.completedCount + entry.alternativeCount
-                  : 0;
+                  ? 'Daily tracked time line graph'
+                  : 'Daily completed tasks line graph'
+              }
+              className="h-56 w-full overflow-visible"
+            >
+              <defs>
+                <linearGradient id="timeLineAreaGradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#0D8EFF" stopOpacity="0.26" />
+                  <stop offset="100%" stopColor="#0D8EFF" stopOpacity="0.01" />
+                </linearGradient>
+              </defs>
 
-              const hasActivity =
-                chartMetric === 'time'
-                  ? daySeconds > 0
-                  : isSelected
-                  ? total > 0
-                  : (entry?.totalCount ?? 0) > 0;
-              const heightPct = hasActivity
-                ? Math.max(8, Math.round((val / maxBarValue) * 100))
-                : 0;
-              const altPct =
-                chartMetric === 'tasks' && val > 0
-                  ? Math.round(
-                      ((isSelected ? alternative : entry?.alternativeCount ?? 0) / val) * 100
-                    )
-                  : 0;
+              {/* Horizontal Time / Count Gridlines & Y-Axis Labels */}
+              {yTicks.map((tickVal) => {
+                const ratio = yAxisMax > 0 ? tickVal / yAxisMax : 0;
+                const yPos = padTop + plotHeight - ratio * plotHeight;
+                const tickLabel =
+                  chartMetric === 'time'
+                    ? tickVal === 0
+                      ? '0m'
+                      : formatShortHoursMinutes(Math.round(tickVal * 60))
+                    : String(Math.round(tickVal));
 
-              const label =
-                chartSpan === 7
-                  ? new Date(`${dateKey}T00:00:00`).toLocaleDateString('en-US', {
-                      weekday: 'short',
-                    })
-                  : dateKey.slice(8, 10);
+                return (
+                  <g key={tickVal}>
+                    <line
+                      x1={padLeft}
+                      y1={yPos}
+                      x2={svgWidth - padRight}
+                      y2={yPos}
+                      stroke="currentColor"
+                      strokeDasharray={tickVal === 0 ? undefined : '4 4'}
+                      className={
+                        tickVal === 0
+                          ? 'text-slate-200 dark:text-slate-700'
+                          : 'text-slate-200/80 dark:text-slate-800'
+                      }
+                    />
+                    <text
+                      x={padLeft - 8}
+                      y={yPos + 4}
+                      textAnchor="end"
+                      className="fill-slate-400 font-mono text-[10px] tabular-nums dark:fill-slate-500"
+                    >
+                      {tickLabel}
+                    </text>
+                  </g>
+                );
+              })}
 
-              return (
-                <button
-                  key={dateKey}
-                  type="button"
-                  onClick={() => onSelectDateKey(dateKey)}
-                  onMouseEnter={() => setHoveredDateKey(dateKey)}
-                  onMouseLeave={() => setHoveredDateKey(null)}
-                  className="group flex h-full flex-col items-center justify-end gap-2 focus:outline-none"
-                >
-                  <span className="font-mono text-[10px] tabular-nums text-slate-500 dark:text-slate-400">
-                    {hasActivity ? (chartMetric === 'time' ? `${dayMinutes}m` : val) : ''}
-                  </span>
-                  <div
-                    className={`flex w-full max-w-[44px] flex-1 items-end justify-center rounded-lg bg-slate-50 p-1 transition-all dark:bg-slate-800/50 ${
-                      isSelected
-                        ? 'ring-2 ring-[#0D8EFF] ring-offset-2 ring-offset-white dark:ring-offset-slate-900'
-                        : 'group-hover:bg-slate-100 dark:group-hover:bg-slate-800'
-                    }`}
+              {/* Vertical guide for selected or hovered day */}
+              {(() => {
+                const focusKey = hoveredDateKey ?? selectedDateKey;
+                const focusNode = plottedNodes.find((n) => n.dateKey === focusKey);
+                if (!focusNode) return null;
+                return (
+                  <line
+                    x1={focusNode.x}
+                    y1={padTop}
+                    x2={focusNode.x}
+                    y2={padTop + plotHeight}
+                    stroke="#0D8EFF"
+                    strokeWidth="1"
+                    strokeDasharray="3 3"
+                    opacity="0.55"
+                  />
+                );
+              })()}
+
+              {/* Area Fill Under Line */}
+              {areaPath && (
+                <path d={areaPath} fill="url(#timeLineAreaGradient)" />
+              )}
+
+              {/* Main Timing Line */}
+              {linePath && (
+                <path
+                  d={linePath}
+                  fill="none"
+                  stroke="#0D8EFF"
+                  strokeWidth="2.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              )}
+
+              {/* Interactive Day Points & X-Axis Labels */}
+              {plottedNodes.map((node, index) => {
+                const isSelected = node.dateKey === selectedDateKey;
+                const isHovered = node.dateKey === hoveredDateKey;
+                const totalPts = plottedNodes.length;
+                const labelStep = totalPts > 18 ? Math.ceil(totalPts / 8) : totalPts > 10 ? 2 : 1;
+                const showXAxisLabel =
+                  index === 0 || index === totalPts - 1 || index % labelStep === 0 || isSelected;
+                const showValueAbove =
+                  totalPts <= 10 || isSelected || isHovered;
+
+                const parsed = parseDateKey(node.dateKey);
+                const xLabel =
+                  totalPts <= 7
+                    ? `${parsed.toLocaleDateString('en-US', { weekday: 'short' })} ${parsed.getDate()}`
+                    : parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+                const pointValueText =
+                  chartMetric === 'time'
+                    ? node.secs > 0
+                      ? formatShortHoursMinutes(node.secs)
+                      : '0m'
+                    : String(node.doneVal);
+
+                return (
+                  <g
+                    key={node.dateKey}
+                    className="cursor-pointer"
+                    onClick={() => onSelectDateKey(node.dateKey)}
+                    onMouseEnter={() => setHoveredDateKey(node.dateKey)}
+                    onMouseLeave={() => setHoveredDateKey(null)}
                   >
-                    {hasActivity ? (
-                      <div
-                        style={{ height: `${heightPct}%` }}
-                        className={`relative flex w-full flex-col justify-end overflow-hidden rounded-t-md transition-all duration-300 ${
-                          isSelected
-                            ? 'bg-[#0D8EFF]'
-                            : 'bg-[#0D8EFF]/80 group-hover:bg-[#0A7AE0]'
+                    {/* Generous invisible hit area */}
+                    <circle cx={node.x} cy={node.y} r="16" fill="transparent" />
+
+                    {/* Outer halo when selected or hovered */}
+                    {(isSelected || isHovered) && (
+                      <circle
+                        cx={node.x}
+                        cy={node.y}
+                        r="8"
+                        fill="#0D8EFF"
+                        fillOpacity="0.18"
+                      />
+                    )}
+
+                    {/* Visible Point */}
+                    <circle
+                      cx={node.x}
+                      cy={node.y}
+                      r={isSelected || isHovered ? 5 : totalPts > 18 ? 3 : 4}
+                      fill={isSelected ? '#0D8EFF' : '#FFFFFF'}
+                      stroke="#0D8EFF"
+                      strokeWidth="2.25"
+                      className={isSelected ? '' : 'dark:fill-slate-900'}
+                    />
+
+                    {/* Time / Count Value Label */}
+                    {showValueAbove && (
+                      <text
+                        x={node.x}
+                        y={Math.max(12, node.y - 10)}
+                        textAnchor="middle"
+                        className={`font-mono text-[10px] tabular-nums ${
+                          isSelected || isHovered
+                            ? 'fill-[#0D8EFF] font-bold'
+                            : 'fill-slate-600 font-medium dark:fill-slate-300'
                         }`}
                       >
-                        {altPct > 0 && (
-                          <div
-                            style={{ height: `${altPct}%` }}
-                            className="w-full bg-cyan-400 dark:bg-cyan-300"
-                          />
-                        )}
-                      </div>
-                    ) : (
-                      <div className="h-1 w-full rounded bg-slate-200 dark:bg-slate-700" />
+                        {pointValueText}
+                      </text>
                     )}
-                  </div>
-                  <span
-                    className={`font-mono text-[11px] tabular-nums ${
-                      isSelected
-                        ? 'font-bold text-[#0D8EFF]'
-                        : dateKey === todayKey
-                        ? 'font-semibold text-slate-800 dark:text-slate-200'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    {label}
-                  </span>
-                </button>
-              );
-            })}
+
+                    {/* X-Axis Day Label */}
+                    {showXAxisLabel && (
+                      <text
+                        x={node.x}
+                        y={svgHeight - 10}
+                        textAnchor="middle"
+                        className={`font-mono text-[10px] tabular-nums ${
+                          isSelected
+                            ? 'fill-[#0D8EFF] font-bold'
+                            : node.dateKey === todayKey
+                            ? 'fill-slate-800 font-semibold dark:fill-slate-200'
+                            : 'fill-slate-500 dark:fill-slate-400'
+                        }`}
+                      >
+                        {xLabel}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+            </svg>
           </div>
         </section>
       </div>
