@@ -8,6 +8,7 @@ import {
   RecurringDayOverride,
   RecurringTask,
   TaskComment,
+  TaskPerformanceRating,
 } from '../types/tracker';
 import { getLocalDateKey, getWeekStartKey, shiftDateKey } from './date';
 
@@ -156,6 +157,7 @@ export function buildDailySnapshot(
       completedAt: t.completedAt,
       alternativeText: t.alternativeText,
       justification: t.justification,
+      performanceRating: t.performanceRating,
       comments: t.comments,
     })),
     ...dueOneOffs.map((t) => ({
@@ -170,6 +172,7 @@ export function buildDailySnapshot(
       completedAt: t.completedAt,
       alternativeText: t.alternativeText,
       justification: t.justification,
+      performanceRating: t.performanceRating,
       comments: t.comments,
     })),
   ];
@@ -219,6 +222,7 @@ export function getPastDayBaseTasks(
       completedAt: t.completedAt,
       alternativeText: t.alternativeText,
       justification: t.justification,
+      performanceRating: t.performanceRating,
       comments: t.comments,
     }));
 
@@ -286,6 +290,7 @@ export function applyDateRollover(
       completedAt: undefined,
       alternativeText: undefined,
       justification: undefined,
+      performanceRating: undefined,
       comments: undefined,
       deferredByTaskId: undefined,
       updatedAt: undefined,
@@ -363,8 +368,36 @@ export function loadAppState(): {
       const boundedRecovery = Math.min(elapsedSinceCheckpoint, 900);
       if (boundedRecovery > 2) {
         recoveredTimerSeconds = boundedRecovery;
-        const { taskId, taskType } = validated.activeTaskTimer;
-        if (taskType === 'recurring') {
+        const { taskId, taskType, dateKey } = validated.activeTaskTimer;
+        const targetDate = dateKey && dateKey < validated.lastActiveDate ? dateKey : null;
+        if (targetDate) {
+          const baseTasks = getPastDayBaseTasks(validated, targetDate);
+          const nextTasks = baseTasks.map((t) =>
+            t.id === taskId
+              ? { ...t, timeSpentSeconds: (t.timeSpentSeconds ?? 0) + boundedRecovery }
+              : t
+          );
+          const prevFocus =
+            validated.historyByDate[targetDate]?.focusSeconds ??
+            validated.focusSecondsByDate[targetDate] ??
+            0;
+          const updatedEntry = recomputeDailyHistoryEntry(
+            targetDate,
+            nextTasks,
+            prevFocus + boundedRecovery
+          );
+          validated = {
+            ...validated,
+            focusSecondsByDate: {
+              ...validated.focusSecondsByDate,
+              [targetDate]: updatedEntry.focusSeconds,
+            },
+            historyByDate: {
+              ...validated.historyByDate,
+              [targetDate]: updatedEntry,
+            },
+          };
+        } else if (taskType === 'recurring') {
           validated = {
             ...validated,
             recurringTasks: validated.recurringTasks.map((t) =>
@@ -438,6 +471,9 @@ export function normalizeImportedState(raw: unknown): AppState {
   const validCategory = (c: unknown): RecurringTask['category'] =>
     c === 'client' ? 'client' : 'general';
 
+  const validPerformance = (r: unknown): TaskPerformanceRating | undefined =>
+    r === 'minimal' || r === 'basic' || r === 'good' || r === 'excellent' ? r : undefined;
+
   const recurringTasks: RecurringTask[] = Array.isArray(obj.recurringTasks)
     ? obj.recurringTasks
         .slice(0, 500)
@@ -460,6 +496,7 @@ export function normalizeImportedState(raw: unknown): AppState {
           completedAt: typeof t.completedAt === 'string' ? t.completedAt.slice(0, 40) : undefined,
           alternativeText: t.alternativeText ? clampText(t.alternativeText, 2000) : undefined,
           justification: t.justification ? clampText(t.justification, 2000) : undefined,
+          performanceRating: validPerformance(t.performanceRating),
           comments: sanitizeComments(t.comments),
           deferredByTaskId: typeof t.deferredByTaskId === 'string' ? t.deferredByTaskId.slice(0, 64) : undefined,
           updatedAt: typeof t.updatedAt === 'string' ? t.updatedAt.slice(0, 40) : undefined,
@@ -498,6 +535,7 @@ export function normalizeImportedState(raw: unknown): AppState {
           completedAt: typeof t.completedAt === 'string' ? t.completedAt.slice(0, 40) : undefined,
           alternativeText: t.alternativeText ? clampText(t.alternativeText, 2000) : undefined,
           justification: t.justification ? clampText(t.justification, 2000) : undefined,
+          performanceRating: validPerformance(t.performanceRating),
           comments: sanitizeComments(t.comments),
           deferredByTaskId: typeof t.deferredByTaskId === 'string' ? t.deferredByTaskId.slice(0, 64) : undefined,
           archived: Boolean(t.archived),
@@ -652,6 +690,7 @@ export function normalizeImportedState(raw: unknown): AppState {
             completedAt: typeof t.completedAt === 'string' ? t.completedAt.slice(0, 40) : undefined,
             alternativeText: t.alternativeText ? clampText(t.alternativeText, 2000) : undefined,
             justification: t.justification ? clampText(t.justification, 2000) : undefined,
+            performanceRating: validPerformance(t.performanceRating),
             comments: sanitizeComments(t.comments),
           })),
       };
@@ -684,6 +723,11 @@ export function normalizeImportedState(raw: unknown): AppState {
         ? {
             taskId: obj.activeTaskTimer.taskId.slice(0, 64),
             taskType: obj.activeTaskTimer.taskType === 'recurring' ? 'recurring' : 'one-off',
+            dateKey:
+              typeof obj.activeTaskTimer.dateKey === 'string' &&
+              isSafeDateKey(obj.activeTaskTimer.dateKey)
+                ? obj.activeTaskTimer.dateKey
+                : undefined,
             startedAtMs: Number(obj.activeTaskTimer.startedAtMs) || Date.now(),
             lastCheckpointMs: Number(obj.activeTaskTimer.lastCheckpointMs) || Date.now(),
           }
@@ -787,3 +831,99 @@ export function formatShortHoursMinutes(totalSeconds: number): string {
   if (hrs === 0) return `${mins}m`;
   return `${hrs}h ${mins}m`;
 }
+
+export const PERFORMANCE_OPTIONS: {
+  value: TaskPerformanceRating;
+  label: string;
+  shortLabel: string;
+  hint: string;
+  score: number;
+  barColor: string;
+  textClass: string;
+  activeClass: string;
+}[] = [
+  {
+    value: 'minimal',
+    label: 'Very Little',
+    shortLabel: 'Little',
+    hint: 'Barely touched / low takeaway',
+    score: 25,
+    barColor: '#D97706',
+    textClass: 'text-amber-700 dark:text-amber-400',
+    activeClass: 'bg-amber-600 text-white border-amber-600',
+  },
+  {
+    value: 'basic',
+    label: 'Basic',
+    shortLabel: 'Basic',
+    hint: 'Got through it lightly',
+    score: 50,
+    barColor: '#64748B',
+    textClass: 'text-slate-700 dark:text-slate-300',
+    activeClass: 'bg-slate-700 text-white border-slate-700 dark:bg-slate-600 dark:border-slate-600',
+  },
+  {
+    value: 'good',
+    label: 'Well Done',
+    shortLabel: 'Well',
+    hint: 'Solid focus & real progress',
+    score: 75,
+    barColor: '#135D90',
+    textClass: 'text-[#0E4E7B] dark:text-sky-300',
+    activeClass: 'bg-[#135D90] text-white border-[#135D90]',
+  },
+  {
+    value: 'excellent',
+    label: 'Deeply Learned',
+    shortLabel: 'Deeply',
+    hint: 'High effort & mastered concepts',
+    score: 100,
+    barColor: '#0E4E7B',
+    textClass: 'text-emerald-700 dark:text-emerald-400',
+    activeClass: 'bg-[#0E4E7B] text-white border-[#0E4E7B]',
+  },
+];
+
+export function getPerformanceMeta(rating?: TaskPerformanceRating) {
+  return PERFORMANCE_OPTIONS.find((opt) => opt.value === rating);
+}
+
+export function computePerformanceSummary(
+  tasks: { performanceRating?: TaskPerformanceRating }[]
+): {
+  ratedCount: number;
+  averageScore: number;
+  counts: Record<TaskPerformanceRating, number>;
+  insightLabel: string;
+} {
+  const counts: Record<TaskPerformanceRating, number> = {
+    minimal: 0,
+    basic: 0,
+    good: 0,
+    excellent: 0,
+  };
+  let scoreSum = 0;
+  let ratedCount = 0;
+  for (const t of tasks) {
+    if (!t.performanceRating) continue;
+    const meta = getPerformanceMeta(t.performanceRating);
+    if (!meta) continue;
+    counts[t.performanceRating] += 1;
+    scoreSum += meta.score;
+    ratedCount += 1;
+  }
+  const averageScore = ratedCount > 0 ? Math.round(scoreSum / ratedCount) : 0;
+  const insightLabel =
+    ratedCount === 0
+      ? 'Rate tasks to track learning depth'
+      : averageScore >= 85
+      ? 'Deep mastery & strong learning today'
+      : averageScore >= 65
+      ? 'Consistent progress & solid learning'
+      : averageScore >= 45
+      ? 'Moderate effort — room to go deeper'
+      : 'Light touch — consider deeper focus';
+
+  return { ratedCount, averageScore, counts, insightLabel };
+}
+

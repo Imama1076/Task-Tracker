@@ -1,8 +1,8 @@
+import { motion } from 'motion/react';
 import {
   BarChart3,
   CalendarDays,
   CheckSquare,
-  ChevronRight,
   LayoutDashboard,
   NotebookPen,
   Plus,
@@ -20,12 +20,15 @@ interface SidebarProps {
   onCloseMobile: () => void;
 }
 
-const NAV_ITEMS: { id: WorkspaceTab; label: string; icon: typeof LayoutDashboard }[] = [
+const MAIN_NAV_ITEMS: { id: WorkspaceTab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'tasks', label: 'Daily Tasks', icon: CheckSquare },
   { id: 'weekly', label: 'Weekly Goals', icon: Target },
   { id: 'schedule', label: 'Day Overrides', icon: CalendarDays },
-  { id: 'history', label: 'Reports & History', icon: BarChart3 },
+];
+
+const TOOL_NAV_ITEMS: { id: WorkspaceTab; label: string; icon: typeof LayoutDashboard }[] = [
+  { id: 'history', label: 'Work History', icon: BarChart3 },
   { id: 'notes', label: 'Daily Notes', icon: NotebookPen },
   { id: 'backup', label: 'Backup & Settings', icon: Settings },
 ];
@@ -42,28 +45,65 @@ export function Sidebar({
     onCloseMobile();
   };
 
+  const renderNavGroup = (
+    items: { id: WorkspaceTab; label: string; icon: typeof LayoutDashboard }[]
+  ) =>
+    items.map((item) => {
+      const Icon = item.icon;
+      const isActive = activeTab === item.id;
+      return (
+        <button
+          key={item.id}
+          type="button"
+          onClick={() => handleNav(item.id)}
+          aria-current={isActive ? 'page' : undefined}
+          className={`relative group flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
+            isActive
+              ? 'text-white'
+              : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-100'
+          }`}
+        >
+          {isActive && (
+            <motion.span
+              layoutId="sidebar-active-bg"
+              transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+              className="absolute inset-0 rounded-lg bg-[#0E4E7B] shadow-[0_6px_18px_-4px_rgba(14,78,123,0.6)]"
+            />
+          )}
+          <Icon
+            className={`relative z-10 h-4 w-4 shrink-0 transition-colors ${
+              isActive ? 'text-sky-200' : 'text-slate-500 group-hover:text-slate-200'
+            }`}
+            aria-hidden="true"
+          />
+          <span className="relative z-10 truncate">{item.label}</span>
+        </button>
+      );
+    });
+
   const sidebarContent = (
-    <div className="flex h-full w-64 flex-col bg-[#06183A] text-slate-200 dark:bg-[#040E24] border-r border-slate-900/60">
+    <div className="flex h-full w-60 flex-col bg-[#06080D] text-slate-200 border-r border-slate-900">
       {/* Brand Header */}
-      <div className="flex items-center justify-between px-5 pt-6 pb-4">
+      <div className="flex items-center justify-between px-5 pt-6 pb-5">
         <button
           type="button"
           onClick={() => handleNav('dashboard')}
           className="flex items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-400"
         >
           <svg
-            width="28"
-            height="28"
+            width="30"
+            height="30"
             viewBox="0 0 28 28"
             fill="none"
             aria-hidden="true"
             className="shrink-0"
           >
-            <rect width="28" height="28" rx="7" fill="#0D8EFF" />
+            <rect width="28" height="28" rx="8" fill="#0E4E7B" />
+            <circle cx="14" cy="14" r="9.5" stroke="#5CB3F0" strokeOpacity="0.35" strokeWidth="1.2" />
             <path
-              d="M8.5 14.5L12 18L19.5 10"
+              d="M9 14.5L12.3 17.8L19.2 10.5"
               stroke="white"
-              strokeWidth="2.4"
+              strokeWidth="2.3"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
@@ -83,71 +123,52 @@ export function Sidebar({
         </button>
       </div>
 
-      {/* Primary Create New CTA */}
-      <div className="px-4 pb-5">
-        <button
+      {/* Navigation Links */}
+      <nav aria-label="Workspace sidebar" className="flex-1 space-y-5 overflow-y-auto px-3 py-1">
+        <div className="space-y-1">{renderNavGroup(MAIN_NAV_ITEMS)}</div>
+
+        <div className="space-y-1">
+          <p className="px-3.5 pb-1 text-[11px] font-semibold text-slate-500">
+            Tools
+          </p>
+          {renderNavGroup(TOOL_NAV_ITEMS)}
+        </div>
+      </nav>
+
+      {/* Bottom Featured Ocean-Blue Add New Task Card */}
+      <div className="p-4 pt-3">
+        <motion.button
           type="button"
+          whileHover={{ y: -2 }}
+          whileTap={{ scale: 0.97 }}
           onClick={() => {
             onOpenNewTask();
             onCloseMobile();
           }}
-          className="flex w-full items-center justify-between rounded-xl bg-[#0D8EFF] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#0A7AE0] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
+          className="relative overflow-hidden flex w-full flex-col items-center justify-center gap-2 rounded-2xl bg-[#0E4E7B] px-4 py-4 text-white shadow-[0_12px_28px_-6px_rgba(14,78,123,0.75)] transition-colors hover:bg-[#135D90] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
         >
-          <span>Create New</span>
-          <Plus className="h-4 w-4" aria-hidden="true" />
-        </button>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/15 to-transparent animate-ambient-sheen"
+          />
+          <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/40 bg-white/10">
+            <Plus className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span className="text-xs font-semibold tracking-wide">Add New Task</span>
+        </motion.button>
       </div>
-
-      {/* Navigation Links */}
-      <nav aria-label="Workspace sidebar" className="flex-1 space-y-1 overflow-y-auto px-3">
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => handleNav(item.id)}
-              aria-current={isActive ? 'page' : undefined}
-              className={`group flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
-                isActive
-                  ? 'bg-white/12 text-white'
-                  : 'text-slate-300 hover:bg-white/7 hover:text-white'
-              }`}
-            >
-              <span className="flex items-center gap-3 min-w-0">
-                <Icon
-                  className={`h-4 w-4 shrink-0 ${
-                    isActive ? 'text-sky-400' : 'text-slate-400 group-hover:text-slate-200'
-                  }`}
-                  aria-hidden="true"
-                />
-                <span className="truncate">{item.label}</span>
-              </span>
-              <ChevronRight
-                className={`h-3.5 w-3.5 shrink-0 transition-opacity ${
-                  isActive ? 'opacity-90 text-sky-300' : 'opacity-40 group-hover:opacity-80'
-                }`}
-                aria-hidden="true"
-              />
-            </button>
-          );
-        })}
-      </nav>
     </div>
   );
 
   return (
     <>
-      {/* Desktop Static Sidebar */}
       <aside className="hidden lg:block shrink-0">{sidebarContent}</aside>
 
-      {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
             onClick={onCloseMobile}
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-slate-950/70 backdrop-blur-[2px]"
           />
           <div className="relative z-10 h-full">{sidebarContent}</div>
         </div>

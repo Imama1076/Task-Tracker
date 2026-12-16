@@ -20,7 +20,7 @@ export function WaterTrackerCard({
     <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Droplets className="h-4 w-4 text-[#0D8EFF]" aria-hidden="true" />
+          <Droplets className="h-4 w-4 text-[#0E4E7B]" aria-hidden="true" />
           <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
             Daily Hydration
           </h2>
@@ -63,7 +63,7 @@ export function WaterTrackerCard({
             type="button"
             onClick={() => onUpdateWater(todayKey, glasses + 1, goal)}
             aria-label="Add one glass of water"
-            className="inline-flex items-center gap-1 rounded-lg bg-[#0D8EFF] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0A7AE0] active:scale-[0.98]"
+            className="inline-flex items-center gap-1 rounded-lg bg-[#0E4E7B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#135D90] active:scale-[0.98]"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>1 Glass</span>
@@ -74,7 +74,7 @@ export function WaterTrackerCard({
       <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
         <div
           style={{ width: `${pct}%` }}
-          className="h-full bg-[#0D8EFF] transition-all duration-300"
+          className="h-full bg-[#0E4E7B] transition-all duration-300"
         />
       </div>
     </section>

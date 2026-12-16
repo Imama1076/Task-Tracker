@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { motion } from 'motion/react';
 import {
   ArrowDownRight,
   ArrowRight,
@@ -9,6 +10,7 @@ import {
   Clock,
   Flame,
   Minus,
+  Sparkles,
 } from 'lucide-react';
 import { DailyHistoryEntry, UnifiedTaskView } from '../types/tracker';
 import {
@@ -18,7 +20,11 @@ import {
   parseDateKey,
   shiftDateKey,
 } from '../utils/date';
-import { formatShortHoursMinutes } from '../utils/storage';
+import {
+  computePerformanceSummary,
+  formatShortHoursMinutes,
+  PERFORMANCE_OPTIONS,
+} from '../utils/storage';
 
 interface DashboardOverviewProps {
   todayKey: string;
@@ -50,7 +56,7 @@ export function DashboardOverview({
   onOpenTasksTab,
 }: DashboardOverviewProps) {
   const [chartSpan, setChartSpan] = useState<'all' | 7 | 14>('all');
-  const [chartMetric, setChartMetric] = useState<'tasks' | 'time'>('time');
+  const [chartMetric, setChartMetric] = useState<'time' | 'tasks' | 'learning'>('time');
   const [hoveredDateKey, setHoveredDateKey] = useState<string | null>(null);
 
   const isViewingToday = selectedDateKey === todayKey;
@@ -67,22 +73,19 @@ export function DashboardOverview({
   const total = tasks.length;
   const completed = tasks.filter((t) => t.status === 'completed').length;
   const alternative = tasks.filter((t) => t.status === 'alternative').length;
-  const active = tasks.filter((t) => t.status === 'active').length;
-  const skipped = tasks.filter((t) => t.status === 'skipped').length;
   const clientDeferred = tasks.filter((t) => t.status === 'client_deferred').length;
-  const justifiedOrDeferred = skipped + clientDeferred;
 
   const taskSecondsSum = tasks.reduce((sum, t) => sum + (t.timeSpentSeconds ?? 0), 0);
   const totalTrackedSelectedSeconds = Math.max(taskSecondsSum, selectedDayFocusSeconds);
 
-  // Untracked vs timed task breakdown (driven by assumeZeroForUntrackedTasks toggle)
   const timedTasks = tasks.filter((t) => (t.timeSpentSeconds ?? 0) > 0);
-  const untrackedTasks = tasks.filter((t) => (t.timeSpentSeconds ?? 0) === 0);
   const selectedDenominator = assumeZeroForUntrackedTasks ? total : timedTasks.length;
   const selectedAvgSeconds =
     selectedDenominator > 0 ? Math.round(totalTrackedSelectedSeconds / selectedDenominator) : 0;
 
-  // Previous day stats (for pace & graph comparison)
+  const perfSummary = computePerformanceSummary(tasks);
+
+  // Previous day stats
   const prevEntry = historyByDate[prevDateKey];
   const prevTasks = prevEntry?.tasks ?? [];
   const prevTaskSecondsSum = prevTasks.reduce((sum, t) => sum + (t.timeSpentSeconds ?? 0), 0);
@@ -120,26 +123,7 @@ export function DashboardOverview({
       ? 100
       : 0;
 
-  const highPriorityActive = tasks.filter(
-    (t) => t.priority === 'high' && t.status === 'active'
-  ).length;
-
-  // Donut Chart geometry
-  const radius = 56;
-  const circumference = 2 * Math.PI * radius;
-  const segments =
-    total > 0
-      ? [
-          { key: 'completed', value: completed, color: '#16A34A' },
-          { key: 'alternative', value: alternative, color: '#06B6D4' },
-          { key: 'active', value: active, color: '#0D8EFF' },
-          { key: 'justified', value: justifiedOrDeferred, color: '#DC2626' },
-        ].filter((s) => s.value > 0)
-      : [];
-
-  let cumulativeOffset = 0;
-
-  // Line Graph timeline: 'all' spans from earliest recorded active day through todayKey
+  // Full-timeline Line Graph
   const getDaySeconds = (dateKey: string): number => {
     if (dateKey === selectedDateKey) return totalTrackedSelectedSeconds;
     const entry = historyByDate[dateKey];
@@ -188,25 +172,37 @@ export function DashboardOverview({
     const isSelected = dateKey === selectedDateKey;
     const secs = getDaySeconds(dateKey);
     const exactMinutes = secs / 60;
-    const roundedMinutes = Math.round(exactMinutes);
     const doneVal = isSelected
       ? completed + alternative
       : entry
       ? entry.completedCount + entry.alternativeCount
       : 0;
+    const learningVal = isSelected
+      ? perfSummary.averageScore
+      : entry
+      ? computePerformanceSummary(entry.tasks).averageScore
+      : 0;
+
     return {
       dateKey,
       secs,
       exactMinutes,
-      roundedMinutes,
       doneVal,
-      val: chartMetric === 'time' ? exactMinutes : doneVal,
+      learningVal,
+      val:
+        chartMetric === 'time'
+          ? exactMinutes
+          : chartMetric === 'tasks'
+          ? doneVal
+          : learningVal,
     };
   });
 
   const rawMaxChartVal = Math.max(0, ...chartPoints.map((p) => p.val));
   const yAxisMax =
-    chartMetric === 'time'
+    chartMetric === 'learning'
+      ? 100
+      : chartMetric === 'time'
       ? rawMaxChartVal <= 15
         ? 15
         : rawMaxChartVal <= 30
@@ -220,14 +216,17 @@ export function DashboardOverview({
         : Math.ceil(rawMaxChartVal / 90) * 90
       : Math.max(3, Math.ceil(rawMaxChartVal / 3) * 3);
 
-  const yTicks = [0, yAxisMax / 3, (yAxisMax * 2) / 3, yAxisMax];
+  const yTicks =
+    chartMetric === 'learning'
+      ? [0, 25, 50, 75, 100]
+      : [0, yAxisMax / 3, (yAxisMax * 2) / 3, yAxisMax];
 
   const svgWidth = 640;
-  const svgHeight = 224;
-  const padLeft = 52;
-  const padRight = 24;
+  const svgHeight = 215;
+  const padLeft = 48;
+  const padRight = 22;
   const padTop = 22;
-  const padBottom = 34;
+  const padBottom = 30;
   const plotWidth = svgWidth - padLeft - padRight;
   const plotHeight = svgHeight - padTop - padBottom;
 
@@ -253,37 +252,36 @@ export function DashboardOverview({
 
   const totalPeriodSeconds = chartPoints.reduce((sum, p) => sum + p.secs, 0);
 
-  // Comparison chart scale (SVG dual bar comparison between Previous Day and Selected Day)
-  const maxComparisonMinutes = Math.max(
-    15,
-    Math.ceil(Math.max(prevTotalSeconds, totalTrackedSelectedSeconds) / 60)
-  );
-  const prevTotalMin = Math.round(prevTotalSeconds / 60);
-  const selectedTotalMin = Math.round(totalTrackedSelectedSeconds / 60);
-  const prevHeightPct = Math.round((prevTotalMin / maxComparisonMinutes) * 100);
-  const selectedHeightPct = Math.round((selectedTotalMin / maxComparisonMinutes) * 100);
+  // 7-day vertical bar comparison (matching "Tasks Progress" visual)
+  const last7Keys = getRecentDateKeys(7, selectedDateKey);
+  const last7Bars = last7Keys.map((dk) => {
+    const secs = getDaySeconds(dk);
+    const d = parseDateKey(dk);
+    return {
+      dateKey: dk,
+      secs,
+      weekday: d.toLocaleDateString('en-US', { weekday: 'narrow' }),
+    };
+  });
+  const max7Seconds = Math.max(1800, ...last7Bars.map((b) => b.secs));
 
   const visibleTaskBreakdown = (
     assumeZeroForUntrackedTasks ? [...tasks] : [...timedTasks]
   ).sort((a, b) => (b.timeSpentSeconds ?? 0) - (a.timeSpentSeconds ?? 0));
-  const maxTaskSeconds = Math.max(
-    60,
-    ...visibleTaskBreakdown.map((t) => t.timeSpentSeconds ?? 0)
-  );
 
   const prevLabel = formatReadableDate(prevDateKey, todayKey);
   const selectedLabel = formatReadableDate(selectedDateKey, todayKey);
 
   return (
     <div className="space-y-5">
-      {/* Active Day Switcher & Untracked 0m Option Bar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
+      {/* Unified Day Switcher & Analytics Controls */}
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200/90 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex items-center gap-0.5 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
             <button
               type="button"
               onClick={() => onSelectDateKey(shiftDateKey(selectedDateKey, -1))}
-              title="Go to previous day"
+              title="Previous day"
               aria-label="Previous day"
               className="rounded-md p-1.5 text-slate-600 transition-colors hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-white"
             >
@@ -293,7 +291,7 @@ export function DashboardOverview({
             <button
               type="button"
               onClick={() => onSelectDateKey(yesterdayKey)}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
                 selectedDateKey === yesterdayKey
                   ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
@@ -306,23 +304,23 @@ export function DashboardOverview({
               <button
                 type="button"
                 onClick={() => onSelectDateKey(lastRecordedPastDate)}
-                title={`Jump to your last recorded day (${lastRecordedPastDate})`}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                title={`Jump to last active day (${lastRecordedPastDate})`}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
                   selectedDateKey === lastRecordedPastDate
                     ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                    : 'text-sky-700 hover:bg-white hover:text-sky-900 dark:text-sky-300 dark:hover:bg-slate-900'
+                    : 'text-[#0E4E7B] hover:bg-white dark:text-sky-400 dark:hover:bg-slate-900'
                 }`}
               >
-                Last Active ({formatReadableDate(lastRecordedPastDate, todayKey)})
+                Last Active
               </button>
             )}
 
             <button
               type="button"
               onClick={() => onSelectDateKey(todayKey)}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
                 isViewingToday
-                  ? 'bg-[#0D8EFF] text-white shadow-xs'
+                  ? 'bg-[#0E4E7B] text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
               }`}
             >
@@ -336,7 +334,7 @@ export function DashboardOverview({
                 if (next <= todayKey) onSelectDateKey(next);
               }}
               disabled={isViewingToday}
-              title="Go to next day"
+              title="Next day"
               aria-label="Next day"
               className="rounded-md p-1.5 text-slate-600 transition-colors hover:bg-white hover:text-slate-900 disabled:opacity-35 disabled:hover:bg-transparent dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-white"
             >
@@ -344,8 +342,8 @@ export function DashboardOverview({
             </button>
           </div>
 
-          <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-            <Calendar className="h-3.5 w-3.5 text-[#0D8EFF]" aria-hidden="true" />
+          <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+            <Calendar className="h-3.5 w-3.5 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
             <input
               type="date"
               max={todayKey}
@@ -355,517 +353,145 @@ export function DashboardOverview({
                   onSelectDateKey(e.target.value);
                 }
               }}
-              aria-label="Select dashboard date"
+              aria-label="Select analytics date"
               className="bg-transparent font-mono text-xs text-slate-800 focus:outline-none dark:text-slate-100"
             />
           </label>
 
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            {isViewingToday ? (
-              <span>Today&apos;s Analytics</span>
-            ) : (
-              <span className="font-medium text-sky-700 dark:text-sky-400">
-                Analytics: {formatFullDate(selectedDateKey)}
-              </span>
-            )}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Untracked Time Assumption Toggle (ON by default) */}
-          <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs transition-colors hover:border-[#0D8EFF] dark:border-slate-700 dark:bg-slate-800/80">
-            <input
-              type="checkbox"
-              checked={assumeZeroForUntrackedTasks}
-              onChange={(e) => onToggleAssumeZero(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-[#0D8EFF] accent-[#0D8EFF] focus:ring-[#0D8EFF]"
-            />
-            <span className="font-medium text-slate-800 dark:text-slate-200">
-              Assume 0m for untracked tasks
-            </span>
-            <span className="hidden xl:inline text-[11px] text-slate-500 dark:text-slate-400">
-              ({assumeZeroForUntrackedTasks ? '0m included in pace' : 'Timed tasks only'})
-            </span>
-          </label>
-
-          <button
-            type="button"
-            onClick={onOpenTasksTab}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D8EFF] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0A7AE0] whitespace-nowrap shrink-0"
-          >
-            <span>Edit Tasks</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      {/* 5-Column KPI Strip */}
-      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 xl:grid-cols-5">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Tasks</p>
-          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50">
-            {total}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            <span className="font-mono tabular-nums">{highPriorityActive}</span> high priority active
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Completed</p>
-          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-            {completed}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            <span className="font-mono tabular-nums">{adjustedRate}%</span> adjusted rate
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Alternative Done
-          </p>
-          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-cyan-600 dark:text-cyan-400">
-            {alternative}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Substituted tasks
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Justified / Adjusted
-          </p>
-          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-amber-600 dark:text-amber-400">
-            {justifiedOrDeferred}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {clientDeferred > 0 ? `${clientDeferred} client-deferred` : 'With valid reason'}
-          </p>
-        </div>
-
-        <div className="col-span-2 sm:col-span-1 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Time Tracked
-            </p>
-            <Clock
-              className={`h-3.5 w-3.5 ${
-                isViewingToday && activeTimerTaskTitle ? 'text-[#0D8EFF]' : 'text-slate-400'
-              }`}
-              aria-hidden="true"
-            />
-          </div>
-          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50">
-            {formatShortHoursMinutes(totalTrackedSelectedSeconds)}
-          </p>
-          <p className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">
-            {isViewingToday && activeTimerTaskTitle ? (
-              <span className="font-medium text-[#0D8EFF]">
-                Active:{' '}
-                <span className={privacyBlur ? 'blur-[4px] select-none' : ''}>
-                  {activeTimerTaskTitle}
-                </span>
-              </span>
-            ) : prevTotalSeconds > 0 ? (
-              <span
-                className={`inline-flex items-center gap-1 font-medium ${
-                  diffVsPrevSeconds < 0
-                    ? 'text-amber-700 dark:text-amber-400'
-                    : 'text-emerald-700 dark:text-emerald-400'
-                }`}
-              >
-                {diffVsPrevSeconds < 0 ? (
-                  <ArrowDownRight className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : (
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                <span>
-                  {diffVsPrevSeconds < 0 ? '-' : '+'}
-                  {formatShortHoursMinutes(absDiffSeconds)} vs {prevLabel}
-                </span>
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1">
-                <Flame className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-                <span className="font-mono tabular-nums">{streak.current}d</span> streak
-              </span>
-            )}
-          </p>
-        </div>
-      </div>
-
-      {/* Previous Day vs Selected Day Pace Comparison & Task Breakdown */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
-              Time Pace vs Previous Day ({prevLabel})
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              {assumeZeroForUntrackedTasks
-                ? `Untracked tasks (${untrackedTasks.length}) count as 0m in your average (${formatShortHoursMinutes(
-                    selectedAvgSeconds
-                  )}/task vs ${formatShortHoursMinutes(prevAvgSeconds)}/task on ${prevLabel}).`
-                : `Showing timed tasks only (${timedTasks.length} tracked · ${untrackedTasks.length} untracked excluded · avg ${formatShortHoursMinutes(
-                    selectedAvgSeconds
-                  )}/task).`}
-            </p>
-          </div>
-
-          {prevTotalSeconds > 0 ? (
-            <div
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                diffVsPrevSeconds < 0
-                  ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200'
-                  : diffVsPrevSeconds > 0
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200'
-                  : 'border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
-              }`}
-            >
-              {diffVsPrevSeconds < 0 ? (
-                <>
-                  <ArrowDownRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>
-                    {formatShortHoursMinutes(absDiffSeconds)} less than {prevLabel} ({pctVsPrev}%)
-                  </span>
-                </>
-              ) : diffVsPrevSeconds > 0 ? (
-                <>
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>
-                    +{formatShortHoursMinutes(absDiffSeconds)} ahead of {prevLabel} (+{pctVsPrev}%)
-                  </span>
-                </>
-              ) : (
-                <>
-                  <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Matched {prevLabel}&apos;s total time</span>
-                </>
-              )}
-            </div>
-          ) : (
-            <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-              No time logged on {prevLabel}
+          {!isViewingToday && (
+            <span className="text-xs font-medium text-[#0E4E7B] dark:text-sky-300">
+              {formatFullDate(selectedDateKey)}
             </span>
           )}
         </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Left: Visual Comparison Graph (Previous Day vs Selected Day) */}
-          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4 lg:col-span-5 dark:border-slate-800 dark:bg-slate-950/50">
-            <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
-              <span className="font-semibold text-slate-800 dark:text-slate-200">
-                Total Tracked Comparison
-              </span>
-              {prevTotalSeconds > 0 && (
-                <span className="font-mono tabular-nums">
-                  {progressToPrevPct}% of {prevLabel}
-                </span>
-              )}
-            </div>
+        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+          <input
+            type="checkbox"
+            checked={assumeZeroForUntrackedTasks}
+            onChange={(e) => onToggleAssumeZero(e.target.checked)}
+            className="h-4 w-4 rounded border-slate-300 text-[#0E4E7B] accent-[#0E4E7B] focus:ring-[#0E4E7B]"
+          />
+          <span className="font-medium whitespace-nowrap">Assume 0m for untracked</span>
+        </label>
+      </div>
 
-            <div className="relative mt-4 flex h-36 items-end justify-around gap-6 px-4 pt-4 pb-1">
-              {/* Previous Day Benchmark Dashed Line */}
-              {prevTotalSeconds > 0 && (
-                <div
-                  style={{ bottom: `calc(${Math.max(8, prevHeightPct)}% * 0.8 + 20px)` }}
-                  className="pointer-events-none absolute inset-x-3 border-t border-dashed border-slate-400/70 dark:border-slate-500/70"
-                >
-                  <span className="absolute -top-4 right-0 font-mono text-[10px] text-slate-500 dark:text-slate-400">
-                    {prevLabel} target
-                  </span>
-                </div>
-              )}
-
-              {/* Previous Day Bar */}
-              <button
+      {/* Welcome Focus Banner + Animated Line-Art Workspace Illustration */}
+      <motion.section
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+        className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white px-6 py-5 dark:border-slate-800 dark:bg-slate-900"
+      >
+        <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+          <div className="max-w-md space-y-2.5">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              {selectedLabel} · <span className="font-mono tabular-nums">{streak.current}d</span> streak
+            </p>
+            <h2 className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 text-balance">
+              Your Daily Task &amp; Learning Workspace
+            </h2>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              {total === 0
+                ? 'Add your tasks for today, track focused time, and rate how deeply you performed each one.'
+                : `${positiveDone} of ${total} tasks done · ${formatShortHoursMinutes(
+                    totalTrackedSelectedSeconds
+                  )} tracked · ${
+                    perfSummary.ratedCount > 0
+                      ? `${perfSummary.averageScore}% learning & effort depth`
+                      : 'Rate your tasks to measure what you learned'
+                  }`}
+            </p>
+            <div className="pt-1 flex flex-wrap items-center gap-3">
+              <motion.button
                 type="button"
-                onClick={() => onSelectDateKey(prevDateKey)}
-                className="group flex h-full w-24 flex-col items-center justify-end gap-1.5 focus:outline-none"
-                title={`Click to view or edit ${prevLabel}`}
+                whileHover={{ y: -1 }}
+                whileTap={{ scale: 0.97 }}
+                onClick={onOpenTasksTab}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#0E4E7B] px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#135D90]"
               >
-                <span className="font-mono text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-300">
-                  {formatShortHoursMinutes(prevTotalSeconds)}
-                </span>
-                <div className="flex w-full flex-1 items-end rounded-lg bg-slate-200/70 p-1 dark:bg-slate-800">
-                  <div
-                    style={{
-                      height: prevTotalSeconds > 0 ? `${Math.max(8, prevHeightPct)}%` : '4%',
-                    }}
-                    className="w-full rounded-t-md bg-slate-400 transition-all duration-300 group-hover:bg-slate-500 dark:bg-slate-600"
-                  />
-                </div>
-                <span className="text-[11px] font-medium text-slate-600 group-hover:text-[#0D8EFF] dark:text-slate-400">
-                  {prevLabel}
-                </span>
-              </button>
+                <span>Open Daily Tasks</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </motion.button>
 
-              {/* Selected Day Bar */}
-              <div className="flex h-full w-24 flex-col items-center justify-end gap-1.5">
-                <span className="font-mono text-xs font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                  {formatShortHoursMinutes(totalTrackedSelectedSeconds)}
-                </span>
-                <div className="flex w-full flex-1 items-end rounded-lg bg-slate-200/70 p-1 dark:bg-slate-800">
-                  <div
-                    style={{
-                      height:
-                        totalTrackedSelectedSeconds > 0
-                          ? `${Math.max(8, selectedHeightPct)}%`
-                          : '4%',
-                    }}
-                    className={`w-full rounded-t-md transition-all duration-300 ${
-                      prevTotalSeconds > 0 && diffVsPrevSeconds < 0
-                        ? 'bg-amber-500'
-                        : 'bg-[#0D8EFF]'
-                    }`}
-                  />
-                </div>
-                <span className="text-[11px] font-semibold text-[#0D8EFF]">{selectedLabel}</span>
-              </div>
-            </div>
-
-            {prevTotalSeconds > 0 && (
-              <div className="mt-3 border-t border-slate-200/80 pt-2.5 dark:border-slate-800">
-                <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400">
-                  <span>Progress toward {prevLabel}&apos;s time</span>
-                  <span className="font-mono font-semibold tabular-nums">
-                    {diffVsPrevSeconds < 0
-                      ? `${formatShortHoursMinutes(absDiffSeconds)} left to match`
-                      : 'Target matched'}
+              {activeTimerTaskTitle && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0E4E7B] dark:text-sky-300">
+                  <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className={privacyBlur ? 'blur-[4px] select-none' : ''}>
+                    Running: {activeTimerTaskTitle}
                   </span>
-                </div>
-                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-                  <div
-                    style={{ width: `${progressToPrevPct}%` }}
-                    className={`h-full transition-all duration-300 ${
-                      diffVsPrevSeconds < 0 ? 'bg-amber-500' : 'bg-emerald-500'
-                    }`}
-                  />
-                </div>
-              </div>
-            )}
+                </span>
+              )}
+            </div>
           </div>
 
-          {/* Right: Per-Activity Analytics Breakdown (respects Assume 0m toggle) */}
-          <div className="flex flex-col justify-between lg:col-span-7">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                Per-Activity Analytics ({selectedLabel})
-              </h3>
-              <div className="flex items-center gap-3">
-                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                  Avg:{' '}
-                  <strong className="text-slate-800 dark:text-slate-200">
-                    {formatShortHoursMinutes(selectedAvgSeconds)}
-                  </strong>
-                  /task
-                </span>
-                <button
-                  type="button"
-                  onClick={onOpenTasksTab}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0D8EFF] hover:underline"
-                >
-                  <span>Open Daily Tasks</span>
-                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
+          {/* Crisp Ocean-Blue & Ink Vector Scene matching reference illustration */}
+          <div className="hidden sm:block shrink-0 pr-2" aria-hidden="true">
+            <svg width="210" height="122" viewBox="0 0 210 122" fill="none">
+              {/* Floating calendar behind */}
+              <g className="animate-ambient-float">
+                <rect
+                  x="26"
+                  y="14"
+                  width="64"
+                  height="46"
+                  rx="6"
+                  fill="#F8FAFC"
+                  stroke="#CBD5E1"
+                  strokeWidth="1.2"
+                />
+                <line x1="26" y1="27" x2="90" y2="27" stroke="#CBD5E1" strokeWidth="1" />
+                <rect x="34" y="34" width="9" height="9" rx="2" fill="#0E4E7B" />
+                <rect x="48" y="34" width="9" height="9" rx="2" fill="#E2E8F0" />
+                <rect x="62" y="34" width="9" height="9" rx="2" fill="#E2E8F0" />
+                <rect x="48" y="46" width="9" height="9" rx="2" fill="#E08E26" />
+              </g>
 
-            {visibleTaskBreakdown.length === 0 ? (
-              <div className="mt-3 flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                <span>
-                  {tasks.length === 0
-                    ? `No activities logged for ${selectedLabel} yet.`
-                    : 'No timed tasks yet. Check "Assume 0m for untracked tasks" or log time in Daily Tasks.'}
-                </span>
-                <button
-                  type="button"
-                  onClick={onOpenTasksTab}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-[#0D8EFF] hover:text-[#0D8EFF] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                >
-                  <span>Manage in Daily Tasks</span>
-                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                </button>
-              </div>
-            ) : (
-              <div className="mt-3 max-h-56 space-y-2.5 overflow-y-auto pr-1">
-                {visibleTaskBreakdown.map((task) => {
-                  const secs = task.timeSpentSeconds ?? 0;
-                  const pct = secs > 0 ? Math.max(4, Math.round((secs / maxTaskSeconds) * 100)) : 0;
-                  const statusLabel =
-                    task.status === 'completed'
-                      ? 'Done'
-                      : task.status === 'alternative'
-                      ? 'Alternative'
-                      : task.status === 'skipped'
-                      ? 'Justified'
-                      : task.status === 'client_deferred'
-                      ? 'Adjusted'
-                      : 'Active';
-                  const statusTone =
-                    task.status === 'completed'
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : task.status === 'alternative'
-                      ? 'text-cyan-600 dark:text-cyan-400'
-                      : task.status === 'skipped'
-                      ? 'text-amber-600 dark:text-amber-400'
-                      : task.status === 'client_deferred'
-                      ? 'text-sky-600 dark:text-sky-400'
-                      : 'text-slate-500 dark:text-slate-400';
+              {/* Soft Wall Clock */}
+              <circle cx="164" cy="40" r="22" stroke="#E2E8F0" strokeWidth="1.5" fill="#FFFFFF" />
+              <line x1="164" y1="40" x2="164" y2="27" stroke="#94A3B8" strokeWidth="1.6" strokeLinecap="round" />
+              <line x1="164" y1="40" x2="174" y2="45" stroke="#0E4E7B" strokeWidth="1.6" strokeLinecap="round" />
 
-                  return (
-                    <div key={task.id} className="space-y-1">
-                      <div className="flex items-center justify-between gap-3 text-xs">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span
-                            className={`truncate font-medium text-slate-800 dark:text-slate-200 ${
-                              privacyBlur ? 'blur-[4px] select-none' : ''
-                            }`}
-                          >
-                            {task.title}
-                          </span>
-                          <span className={`shrink-0 text-[11px] font-medium ${statusTone}`}>
-                            {statusLabel}
-                          </span>
-                        </div>
-                        <span
-                          className={`shrink-0 font-mono tabular-nums ${
-                            secs > 0
-                              ? 'font-semibold text-slate-800 dark:text-slate-200'
-                              : 'text-slate-400 dark:text-slate-500'
-                          }`}
-                        >
-                          {secs > 0 ? formatShortHoursMinutes(secs) : '0m (assumed)'}
-                        </span>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                        {secs > 0 ? (
-                          <div
-                            style={{ width: `${pct}%` }}
-                            className="h-full rounded-full bg-[#0D8EFF] transition-all duration-300"
-                          />
-                        ) : (
-                          <div className="h-full w-2 rounded-full bg-slate-300 dark:bg-slate-700" />
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+              {/* Desk & Laptop */}
+              <path d="M56 112L70 84H126L114 112H56Z" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1.5" strokeLinejoin="round" />
+              <circle cx="92" cy="98" r="3" fill="#0E4E7B" />
+
+              {/* Person in Deep Ocean-Blue Suit */}
+              <path
+                d="M110 84C112 67 124 58 139 58C154 58 164 68 165 88L158 112H115L110 84Z"
+                fill="#0E4E7B"
+              />
+              {/* Shirt & Tie */}
+              <path d="M132 58L139 76L146 58H132Z" fill="#FFFFFF" />
+              <path d="M139 62L142 74L139 84L136 74L139 62Z" fill="#38BDF8" />
+              {/* Head & Hair */}
+              <circle cx="139" cy="42" r="12" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1.5" />
+              <path
+                d="M126 39C126 29 135 24 146 27C152 29 154 35 151 41C146 37 136 37 126 39Z"
+                fill="#06080D"
+              />
+              {/* Baseline */}
+              <line x1="18" y1="112" x2="196" y2="112" stroke="#CBD5E1" strokeWidth="1.2" strokeLinecap="round" />
+            </svg>
           </div>
         </div>
-      </section>
+      </motion.section>
 
-      {/* 2-Column Chart Analytics Row */}
+      {/* Primary Row: Full-Timeline Line Graph (8 cols) + Bold Ocean-Blue Dual Card (4 cols) */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Donut Chart Card */}
-        <section className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-baseline justify-between gap-2">
-            <div>
-              <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
-                Task Status Overview ({selectedLabel})
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                <span className="font-mono font-semibold tabular-nums text-slate-800 dark:text-slate-200">
-                  {adjustedRate}%
-                </span>{' '}
-                completion rate
-              </p>
-            </div>
-            {clientDeferred > 0 && (
-              <span className="text-xs font-medium text-sky-700 dark:text-sky-400">
-                Client-adjusted
-              </span>
-            )}
-          </div>
-
-          <div className="mt-5 flex items-center justify-center">
-            <div className="relative flex h-40 w-40 items-center justify-center">
-              <svg viewBox="0 0 144 144" className="h-full w-full -rotate-90">
-                <circle
-                  cx="72"
-                  cy="72"
-                  r={radius}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="16"
-                  className="text-slate-100 dark:text-slate-800"
-                />
-                {segments.map((seg) => {
-                  const pct = seg.value / total;
-                  const dashLength = Math.max(0, pct * circumference - 3);
-                  const dashArray = `${dashLength} ${circumference}`;
-                  const dashOffset = -cumulativeOffset;
-                  cumulativeOffset += pct * circumference;
-
-                  return (
-                    <circle
-                      key={seg.key}
-                      cx="72"
-                      cy="72"
-                      r={radius}
-                      fill="none"
-                      stroke={seg.color}
-                      strokeWidth="16"
-                      strokeLinecap="round"
-                      strokeDasharray={dashArray}
-                      strokeDashoffset={dashOffset}
-                      className="transition-all duration-300"
-                    />
-                  );
-                })}
-              </svg>
-
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50">
-                  {total}
-                </span>
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  {total === 1 ? 'Task' : 'Tasks'}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-5 grid grid-cols-4 gap-2 border-t border-slate-100 pt-4 text-center dark:border-slate-800">
-            <div>
-              <p className="font-mono text-sm font-bold tabular-nums text-[#0D8EFF]">{active}</p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Active</p>
-            </div>
-            <div>
-              <p className="font-mono text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-                {completed}
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Done</p>
-            </div>
-            <div>
-              <p className="font-mono text-sm font-bold tabular-nums text-cyan-600 dark:text-cyan-400">
-                {alternative}
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Alternative</p>
-            </div>
-            <div>
-              <p className="font-mono text-sm font-bold tabular-nums text-red-600 dark:text-red-400">
-                {justifiedOrDeferred}
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Justified</p>
-            </div>
-          </div>
-        </section>
-
-        {/* Full-Timeline Line Graph: Time Tracking or Completion Analytics */}
-        <section className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
+        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 lg:col-span-8 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
-                  {chartMetric === 'time' ? 'Time Tracking Line Graph' : 'Completion Line Graph'}
+                  {chartMetric === 'time'
+                    ? 'Tracked Time Curve'
+                    : chartMetric === 'tasks'
+                    ? 'Task Completion Curve'
+                    : 'Learning & Quality Curve'}
                 </h2>
                 {chartMetric === 'time' && (
-                  <span className="font-mono text-xs font-semibold tabular-nums text-[#0D8EFF]">
+                  <span className="font-mono text-xs font-semibold tabular-nums text-[#0E4E7B] dark:text-sky-300">
                     {formatShortHoursMinutes(totalPeriodSeconds)} total
                   </span>
                 )}
@@ -876,83 +502,58 @@ export function DashboardOverview({
                   const activeNode = plottedNodes.find((n) => n.dateKey === activeKey);
                   if (activeNode) {
                     const readable = formatReadableDate(activeNode.dateKey, todayKey);
-                    return chartMetric === 'time'
-                      ? `${readable}: ${formatShortHoursMinutes(activeNode.secs)} tracked (${
-                          chartSpan === 'all'
-                            ? `full span from ${formatReadableDate(chartKeys[0], todayKey)}`
-                            : `last ${chartSpan} days`
-                        })`
-                      : `${readable}: ${activeNode.doneVal} tasks done (${
-                          chartSpan === 'all'
-                            ? `full span from ${formatReadableDate(chartKeys[0], todayKey)}`
-                            : `last ${chartSpan} days`
-                        })`;
+                    if (chartMetric === 'learning') {
+                      return `${readable}: ${activeNode.learningVal}% effort & learning depth`;
+                    }
+                    if (chartMetric === 'tasks') {
+                      return `${readable}: ${activeNode.doneVal} tasks completed`;
+                    }
+                    return `${readable}: ${formatShortHoursMinutes(activeNode.secs)} tracked`;
                   }
-                  return 'Click any point on the line to inspect or switch to that day';
+                  return 'Click any point to inspect that day';
                 })()}
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setChartMetric('time')}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                    chartMetric === 'time'
-                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
-                  }`}
-                >
-                  Time
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChartMetric('tasks')}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                    chartMetric === 'tasks'
-                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
-                  }`}
-                >
-                  Tasks
-                </button>
+              <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
+                {(
+                  [
+                    { id: 'time', label: 'Time' },
+                    { id: 'tasks', label: 'Tasks' },
+                    { id: 'learning', label: 'Learning' },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setChartMetric(m.id)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                      chartMetric === m.id
+                        ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
               </div>
 
-              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setChartSpan('all')}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                    chartSpan === 'all'
-                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
-                  }`}
-                >
-                  All
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChartSpan(7)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                    chartSpan === 7
-                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
-                  }`}
-                >
-                  7d
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChartSpan(14)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                    chartSpan === 14
-                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
-                  }`}
-                >
-                  14d
-                </button>
+              <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
+                {(['all', 7, 14] as const).map((span) => (
+                  <button
+                    key={String(span)}
+                    type="button"
+                    onClick={() => setChartSpan(span)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                      chartSpan === span
+                        ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+                    }`}
+                  >
+                    {span === 'all' ? 'All' : `${span}d`}
+                  </button>
+                ))}
               </div>
             </div>
           </div>
@@ -961,26 +562,23 @@ export function DashboardOverview({
             <svg
               viewBox={`0 0 ${svgWidth} ${svgHeight}`}
               role="img"
-              aria-label={
-                chartMetric === 'time'
-                  ? 'Daily tracked time line graph'
-                  : 'Daily completed tasks line graph'
-              }
-              className="h-56 w-full overflow-visible"
+              aria-label="Daily timeline line graph"
+              className="h-52 w-full overflow-visible"
             >
               <defs>
-                <linearGradient id="timeLineAreaGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#0D8EFF" stopOpacity="0.26" />
-                  <stop offset="100%" stopColor="#0D8EFF" stopOpacity="0.01" />
+                <linearGradient id="oceanLineAreaGradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#0E4E7B" stopOpacity="0.22" />
+                  <stop offset="100%" stopColor="#0E4E7B" stopOpacity="0.01" />
                 </linearGradient>
               </defs>
 
-              {/* Horizontal Time / Count Gridlines & Y-Axis Labels */}
               {yTicks.map((tickVal) => {
                 const ratio = yAxisMax > 0 ? tickVal / yAxisMax : 0;
                 const yPos = padTop + plotHeight - ratio * plotHeight;
                 const tickLabel =
-                  chartMetric === 'time'
+                  chartMetric === 'learning'
+                    ? `${Math.round(tickVal)}%`
+                    : chartMetric === 'time'
                     ? tickVal === 0
                       ? '0m'
                       : formatShortHoursMinutes(Math.round(tickVal * 60))
@@ -998,7 +596,7 @@ export function DashboardOverview({
                       className={
                         tickVal === 0
                           ? 'text-slate-200 dark:text-slate-700'
-                          : 'text-slate-200/80 dark:text-slate-800'
+                          : 'text-slate-200/75 dark:text-slate-800'
                       }
                     />
                     <text
@@ -1013,7 +611,7 @@ export function DashboardOverview({
                 );
               })}
 
-              {/* Vertical guide for selected or hovered day */}
+              {/* Warm Amber Active Drop-Line (matching screenshot marker) */}
               {(() => {
                 const focusKey = hoveredDateKey ?? selectedDateKey;
                 const focusNode = plottedNodes.find((n) => n.dateKey === focusKey);
@@ -1021,35 +619,34 @@ export function DashboardOverview({
                 return (
                   <line
                     x1={focusNode.x}
-                    y1={padTop}
+                    y1={focusNode.y}
                     x2={focusNode.x}
                     y2={padTop + plotHeight}
-                    stroke="#0D8EFF"
-                    strokeWidth="1"
+                    stroke="#E08E26"
+                    strokeWidth="1.5"
                     strokeDasharray="3 3"
-                    opacity="0.55"
+                    opacity="0.8"
                   />
                 );
               })()}
 
-              {/* Area Fill Under Line */}
-              {areaPath && (
-                <path d={areaPath} fill="url(#timeLineAreaGradient)" />
-              )}
+              {areaPath && <path d={areaPath} fill="url(#oceanLineAreaGradient)" />}
 
-              {/* Main Timing Line */}
               {linePath && (
-                <path
+                <motion.path
+                  key={`${chartMetric}-${chartSpan}-${chartPoints.length}`}
                   d={linePath}
                   fill="none"
-                  stroke="#0D8EFF"
-                  strokeWidth="2.75"
+                  stroke="#0E4E7B"
+                  strokeWidth="2.5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
+                  initial={{ pathLength: 0.2, opacity: 0.7 }}
+                  animate={{ pathLength: 1, opacity: 1 }}
+                  transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
                 />
               )}
 
-              {/* Interactive Day Points & X-Axis Labels */}
               {plottedNodes.map((node, index) => {
                 const isSelected = node.dateKey === selectedDateKey;
                 const isHovered = node.dateKey === hoveredDateKey;
@@ -1057,8 +654,7 @@ export function DashboardOverview({
                 const labelStep = totalPts > 18 ? Math.ceil(totalPts / 8) : totalPts > 10 ? 2 : 1;
                 const showXAxisLabel =
                   index === 0 || index === totalPts - 1 || index % labelStep === 0 || isSelected;
-                const showValueAbove =
-                  totalPts <= 10 || isSelected || isHovered;
+                const showValueAbove = totalPts <= 10 || isSelected || isHovered;
 
                 const parsed = parseDateKey(node.dateKey);
                 const xLabel =
@@ -1067,7 +663,9 @@ export function DashboardOverview({
                     : parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
                 const pointValueText =
-                  chartMetric === 'time'
+                  chartMetric === 'learning'
+                    ? `${node.learningVal}%`
+                    : chartMetric === 'time'
                     ? node.secs > 0
                       ? formatShortHoursMinutes(node.secs)
                       : '0m'
@@ -1081,40 +679,37 @@ export function DashboardOverview({
                     onMouseEnter={() => setHoveredDateKey(node.dateKey)}
                     onMouseLeave={() => setHoveredDateKey(null)}
                   >
-                    {/* Generous invisible hit area */}
                     <circle cx={node.x} cy={node.y} r="16" fill="transparent" />
 
-                    {/* Outer halo when selected or hovered */}
-                    {(isSelected || isHovered) && (
+                    {/* Continuous pulsing halo on active/selected node */}
+                    {isSelected && (
                       <circle
                         cx={node.x}
                         cy={node.y}
                         r="8"
-                        fill="#0D8EFF"
-                        fillOpacity="0.18"
+                        fill="#E08E26"
+                        className="animate-ambient-beacon"
                       />
                     )}
 
-                    {/* Visible Point */}
                     <circle
                       cx={node.x}
                       cy={node.y}
-                      r={isSelected || isHovered ? 5 : totalPts > 18 ? 3 : 4}
-                      fill={isSelected ? '#0D8EFF' : '#FFFFFF'}
-                      stroke="#0D8EFF"
-                      strokeWidth="2.25"
-                      className={isSelected ? '' : 'dark:fill-slate-900'}
+                      r={isSelected || isHovered ? 4.8 : totalPts > 18 ? 3 : 3.75}
+                      fill={isSelected ? '#FFFFFF' : '#FFFFFF'}
+                      stroke={isSelected || isHovered ? '#E08E26' : '#0E4E7B'}
+                      strokeWidth="2.4"
+                      className="dark:fill-slate-900"
                     />
 
-                    {/* Time / Count Value Label */}
                     {showValueAbove && (
                       <text
                         x={node.x}
-                        y={Math.max(12, node.y - 10)}
+                        y={Math.max(12, node.y - 11)}
                         textAnchor="middle"
                         className={`font-mono text-[10px] tabular-nums ${
                           isSelected || isHovered
-                            ? 'fill-[#0D8EFF] font-bold'
+                            ? 'fill-[#D97706] font-bold'
                             : 'fill-slate-600 font-medium dark:fill-slate-300'
                         }`}
                       >
@@ -1122,15 +717,14 @@ export function DashboardOverview({
                       </text>
                     )}
 
-                    {/* X-Axis Day Label */}
                     {showXAxisLabel && (
                       <text
                         x={node.x}
-                        y={svgHeight - 10}
+                        y={svgHeight - 8}
                         textAnchor="middle"
                         className={`font-mono text-[10px] tabular-nums ${
                           isSelected
-                            ? 'fill-[#0D8EFF] font-bold'
+                            ? 'fill-[#0E4E7B] font-bold dark:fill-sky-300'
                             : node.dateKey === todayKey
                             ? 'fill-slate-800 font-semibold dark:fill-slate-200'
                             : 'fill-slate-500 dark:fill-slate-400'
@@ -1143,6 +737,256 @@ export function DashboardOverview({
                 );
               })}
             </svg>
+          </div>
+        </section>
+
+        {/* Bold Deep Ocean-Blue Split Highlight Block (matching "50%+ / 50%+" card) */}
+        <section className="relative flex flex-col justify-between overflow-hidden rounded-2xl bg-[#0E4E7B] p-6 text-white shadow-[0_14px_30px_-10px_rgba(14,78,123,0.55)] lg:col-span-4">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/10 to-transparent animate-ambient-sheen"
+          />
+
+          <div className="relative z-10 flex items-center justify-between gap-4 pb-5 border-b border-white/15">
+            <div>
+              <p className="font-mono text-3xl font-bold tabular-nums">{adjustedRate}%</p>
+              <p className="mt-1 text-xs text-sky-100">
+                Tasks completed ({positiveDone}/{effectiveDenominator})
+              </p>
+            </div>
+            {/* Animated Equalizer Bars Motif */}
+            <div className="flex items-end gap-1 h-9" aria-hidden="true">
+              {[0.5, 0.9, 0.65, 1].map((h, i) => (
+                <motion.span
+                  key={i}
+                  animate={{ scaleY: [h * 0.6, h, h * 0.7] }}
+                  transition={{ duration: 2.1, repeat: Infinity, delay: i * 0.25, ease: 'easeInOut' }}
+                  className="w-1.5 h-full origin-bottom rounded-full bg-white/85"
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="relative z-10 flex items-center justify-between gap-4 pt-5">
+            <div>
+              <p className="font-mono text-3xl font-bold tabular-nums">
+                {perfSummary.ratedCount > 0 ? `${perfSummary.averageScore}%` : '—'}
+              </p>
+              <p className="mt-1 text-xs text-sky-100">
+                {perfSummary.ratedCount > 0
+                  ? `${perfSummary.counts.good + perfSummary.counts.excellent} tasks learned deeply`
+                  : 'Rate tasks to track learning'}
+              </p>
+            </div>
+            <div className="flex items-end gap-1 h-9" aria-hidden="true">
+              {[0.4, 0.75, 1, 0.6].map((h, i) => (
+                <motion.span
+                  key={i}
+                  animate={{ scaleY: [h * 0.65, h, h * 0.55] }}
+                  transition={{ duration: 2.3, repeat: Infinity, delay: i * 0.3, ease: 'easeInOut' }}
+                  className="w-1.5 h-full origin-bottom rounded-full bg-sky-200/80"
+                />
+              ))}
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {/* Bottom Row: 7-Day Vertical Bars & Pace (6 cols) + Learning & Task Quality Breakdown (6 cols) */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {/* 7-Day Vertical Bars + Pace Stats */}
+        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 lg:col-span-6 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+                Weekly Time &amp; Pace
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Avg {formatShortHoursMinutes(selectedAvgSeconds)}/task vs{' '}
+                {formatShortHoursMinutes(prevAvgSeconds)}/task on {prevLabel}
+              </p>
+            </div>
+
+            {prevTotalSeconds > 0 && (
+              <span
+                className={`inline-flex items-center gap-1 font-mono text-xs font-semibold tabular-nums ${
+                  diffVsPrevSeconds < 0
+                    ? 'text-amber-700 dark:text-amber-400'
+                    : diffVsPrevSeconds > 0
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {diffVsPrevSeconds < 0 ? (
+                  <ArrowDownRight className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : diffVsPrevSeconds > 0 ? (
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                {pctVsPrev > 0 ? `+${pctVsPrev}%` : `${pctVsPrev}%`}
+              </span>
+            )}
+          </div>
+
+          <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-12 sm:items-end">
+            {/* 7-Day Slim Capsule Bars */}
+            <div className="flex items-end justify-between gap-2 sm:col-span-7">
+              {last7Bars.map((bar) => {
+                const heightPct =
+                  bar.secs > 0 ? Math.max(10, Math.round((bar.secs / max7Seconds) * 100)) : 4;
+                const isActiveBar = bar.dateKey === selectedDateKey;
+                return (
+                  <button
+                    key={bar.dateKey}
+                    type="button"
+                    onClick={() => onSelectDateKey(bar.dateKey)}
+                    title={`${formatReadableDate(bar.dateKey, todayKey)}: ${formatShortHoursMinutes(
+                      bar.secs
+                    )}`}
+                    className="group flex flex-1 flex-col items-center gap-2 focus:outline-none"
+                  >
+                    <div className="relative flex h-28 w-3 items-end overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                      <motion.div
+                        initial={false}
+                        animate={{ height: `${heightPct}%` }}
+                        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+                        className={`w-full rounded-full transition-colors ${
+                          isActiveBar
+                            ? 'bg-gradient-to-t from-[#0E4E7B] to-[#38BDF8]'
+                            : 'bg-[#0E4E7B]/85 group-hover:bg-[#135D90]'
+                        }`}
+                      />
+                    </div>
+                    <span
+                      className={`font-mono text-[10px] ${
+                        isActiveBar
+                          ? 'font-bold text-[#0E4E7B] dark:text-sky-300'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {bar.weekday}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Compact Pace Comparison Side Metrics */}
+            <div className="space-y-3 border-t border-slate-100 pt-3 sm:col-span-5 sm:border-t-0 sm:border-l sm:pl-4 sm:pt-0 dark:border-slate-800">
+              <div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">{selectedLabel}</p>
+                <p className="font-mono text-lg font-bold tabular-nums text-slate-900 dark:text-slate-50">
+                  {formatShortHoursMinutes(totalTrackedSelectedSeconds)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">{prevLabel}</p>
+                <p className="font-mono text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-300">
+                  {formatShortHoursMinutes(prevTotalSeconds)}
+                </p>
+              </div>
+              {prevTotalSeconds > 0 && (
+                <div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>vs {prevLabel}</span>
+                    <span className="font-mono tabular-nums">{progressToPrevPct}%</span>
+                  </div>
+                  <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <motion.div
+                      initial={false}
+                      animate={{ width: `${progressToPrevPct}%` }}
+                      transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+                      className={`h-full rounded-full ${
+                        diffVsPrevSeconds < 0 ? 'bg-amber-500' : 'bg-[#0E4E7B]'
+                      }`}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Learning & Effort Quality Breakdown + Activity Time */}
+        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 lg:col-span-6 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
+              <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+                Effort &amp; Learning Quality ({selectedLabel})
+              </h2>
+            </div>
+            <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold tabular-nums text-[#0E4E7B] dark:text-sky-300">
+              <Flame className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+              {perfSummary.ratedCount}/{total} rated
+            </span>
+          </div>
+
+          {/* 4-Level Effort Distribution */}
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[...PERFORMANCE_OPTIONS].reverse().map((opt) => {
+              const count = perfSummary.counts[opt.value];
+              const pct =
+                perfSummary.ratedCount > 0
+                  ? Math.round((count / perfSummary.ratedCount) * 100)
+                  : 0;
+              return (
+                <div
+                  key={opt.value}
+                  className="rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-slate-800/70"
+                >
+                  <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate">
+                    {opt.shortLabel}
+                  </p>
+                  <p className="mt-1 font-mono text-lg font-bold tabular-nums text-slate-900 dark:text-slate-50">
+                    {count}
+                  </p>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                    <motion.div
+                      initial={false}
+                      animate={{ width: `${pct}%` }}
+                      transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                      style={{ backgroundColor: opt.barColor }}
+                      className="h-full rounded-full"
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Top Time-Tracked Activities */}
+          <div className="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800">
+            {visibleTaskBreakdown.length === 0 ? (
+              <p className="py-2 text-xs text-slate-500 dark:text-slate-400">
+                {tasks.length === 0
+                  ? `No activities logged for ${selectedLabel} yet.`
+                  : 'Start a timer or enable "Assume 0m for untracked" to see activity timing.'}
+              </p>
+            ) : (
+              <div className="max-h-28 space-y-2 overflow-y-auto pr-1">
+                {visibleTaskBreakdown.slice(0, 5).map((task) => (
+                  <div
+                    key={task.id}
+                    className="flex items-center justify-between gap-3 text-xs"
+                  >
+                    <span
+                      className={`truncate font-medium text-slate-700 dark:text-slate-200 ${
+                        privacyBlur ? 'blur-[4px] select-none' : ''
+                      }`}
+                    >
+                      {task.title}
+                    </span>
+                    <span className="shrink-0 font-mono font-semibold tabular-nums text-slate-800 dark:text-slate-100">
+                      {(task.timeSpentSeconds ?? 0) > 0
+                        ? formatShortHoursMinutes(task.timeSpentSeconds)
+                        : '0m'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </section>
       </div>

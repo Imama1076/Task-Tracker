@@ -17,12 +17,23 @@ import {
   Plus,
   Repeat,
   RotateCcw,
+  Sparkles,
   TimerReset,
   Trash2,
   X,
 } from 'lucide-react';
-import { Priority, TaskCategory, TaskType, UnifiedTaskView } from '../types/tracker';
-import { formatFocusDuration } from '../utils/storage';
+import {
+  Priority,
+  TaskCategory,
+  TaskPerformanceRating,
+  TaskType,
+  UnifiedTaskView,
+} from '../types/tracker';
+import {
+  formatFocusDuration,
+  getPerformanceMeta,
+  PERFORMANCE_OPTIONS,
+} from '../utils/storage';
 import { CommentsThread } from './CommentsThread';
 
 interface TaskItemProps {
@@ -44,6 +55,10 @@ interface TaskItemProps {
   onEditComment: (task: UnifiedTaskView, commentId: string, text: string) => void;
   onDeleteComment: (task: UnifiedTaskView, commentId: string) => void;
   onRestoreActive: (task: UnifiedTaskView) => void;
+  onSetPerformanceRating: (
+    task: UnifiedTaskView,
+    rating: TaskPerformanceRating | undefined
+  ) => void;
   onUpdateTask: (
     task: UnifiedTaskView,
     updates: {
@@ -105,12 +120,14 @@ export function TaskItem({
   onEditComment,
   onDeleteComment,
   onRestoreActive,
+  onSetPerformanceRating,
   onUpdateTask,
   onHideRecurringForToday,
   onDeleteTask,
 }: TaskItemProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [commentComposerOpen, setCommentComposerOpen] = useState(false);
+  const [ratingOpen, setRatingOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editTitle, setEditTitle] = useState(task.title);
   const [editPriority, setEditPriority] = useState<Priority>(task.priority);
@@ -224,9 +241,9 @@ export function TaskItem({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.98 }}
       transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-      className={`group rounded-xl border transition-colors ${
+      className={`group rounded-xl border transition-all duration-200 ${
         isTimerRunning
-          ? 'border-[#0D8EFF] bg-sky-50/30 dark:border-sky-500 dark:bg-sky-950/20'
+          ? 'border-[#0E4E7B] bg-sky-50/40 shadow-sm dark:border-sky-500 dark:bg-sky-950/25'
           : isCompleted
           ? 'border-slate-200/80 bg-slate-50/80 dark:border-slate-800/80 dark:bg-slate-900/50'
           : isAlternative
@@ -242,12 +259,17 @@ export function TaskItem({
         {/* Completion Checkbox */}
         <button
           type="button"
-          onClick={() => onToggleComplete(task)}
+          onClick={() => {
+            if (!isCompleted && !task.performanceRating) {
+              setRatingOpen(true);
+            }
+            onToggleComplete(task);
+          }}
           aria-label={isCompleted ? `Mark "${task.title}" active` : `Complete "${task.title}"`}
-          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D8EFF] ${
+          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E4E7B] ${
             isCompleted
-              ? 'border-emerald-600 bg-emerald-600 text-white dark:border-emerald-500 dark:bg-emerald-500'
-              : 'border-slate-300 bg-white text-transparent hover:border-[#0D8EFF] dark:border-slate-600 dark:bg-slate-950 dark:hover:border-sky-400'
+              ? 'border-[#0E4E7B] bg-[#0E4E7B] text-white dark:border-sky-500 dark:bg-sky-500'
+              : 'border-slate-300 bg-white text-transparent hover:border-[#0E4E7B] dark:border-slate-600 dark:bg-slate-950 dark:hover:border-sky-400'
           }`}
         >
           <motion.span
@@ -268,7 +290,7 @@ export function TaskItem({
                 autoFocus
                 value={editTitle}
                 onChange={(e) => setEditTitle(e.target.value)}
-                className="w-full rounded-lg border border-[#0D8EFF] bg-white px-3 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-lg border border-[#0E4E7B] bg-white px-3 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:bg-slate-950 dark:text-slate-100"
               />
 
               <div className="flex flex-wrap items-center gap-2">
@@ -359,7 +381,7 @@ export function TaskItem({
                   </button>
                   <button
                     type="submit"
-                    className="rounded-md bg-[#0D8EFF] px-3 py-1 text-xs font-semibold text-white hover:bg-[#0A7AE0]"
+                    className="rounded-md bg-[#0E4E7B] px-3 py-1 text-xs font-semibold text-white hover:bg-[#135D90]"
                   >
                     Save Changes
                   </button>
@@ -394,7 +416,7 @@ export function TaskItem({
               <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                 <span className="inline-flex items-center gap-1">
                   {task.type === 'recurring' && (
-                    <Repeat className="h-3 w-3 text-[#0D8EFF]" aria-hidden="true" />
+                    <Repeat className="h-3 w-3 text-[#0E4E7B]" aria-hidden="true" />
                   )}
                   <span>{task.type === 'recurring' ? 'Daily Routine' : 'One-Time'}</span>
                 </span>
@@ -420,7 +442,7 @@ export function TaskItem({
                     <span
                       className={`inline-flex items-center gap-1 font-mono tabular-nums ${
                         isTimerRunning
-                          ? 'font-semibold text-[#0D8EFF]'
+                          ? 'font-semibold text-[#0E4E7B]'
                           : 'text-slate-700 dark:text-slate-300'
                       }`}
                     >
@@ -477,7 +499,77 @@ export function TaskItem({
                     </span>
                   </>
                 )}
+
+                {task.performanceRating &&
+                  (() => {
+                    const meta = getPerformanceMeta(task.performanceRating);
+                    if (!meta) return null;
+                    return (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <button
+                          type="button"
+                          onClick={() => setRatingOpen((v) => !v)}
+                          title={meta.hint}
+                          className={`inline-flex items-center gap-1 font-semibold hover:underline ${meta.textClass}`}
+                        >
+                          <Sparkles className="h-3 w-3" aria-hidden="true" />
+                          <span>{meta.label}</span>
+                        </button>
+                      </>
+                    );
+                  })()}
               </div>
+
+              {/* Performance & Learning Quality Selector */}
+              <AnimatePresence initial={false}>
+                {ratingOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                    className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/90 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/70"
+                  >
+                    <div className="flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-300">
+                      <Sparkles className="h-3.5 w-3.5 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
+                      <span className="font-medium">How well did you perform &amp; learn?</span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {PERFORMANCE_OPTIONS.map((opt) => {
+                        const isSelected = task.performanceRating === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            title={opt.hint}
+                            onClick={() => {
+                              onSetPerformanceRating(task, isSelected ? undefined : opt.value);
+                              setRatingOpen(false);
+                            }}
+                            className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                              isSelected
+                                ? opt.activeClass
+                                : 'border-slate-200 bg-white text-slate-700 hover:border-[#0E4E7B] hover:text-[#0E4E7B] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-sky-400'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => setRatingOpen(false)}
+                        aria-label="Close rating selector"
+                        className="rounded p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* Alternative Outcome Block */}
               {isAlternative && task.alternativeText && drawerMode === 'none' && (
@@ -504,7 +596,7 @@ export function TaskItem({
                       <button
                         type="button"
                         onClick={() => onRestoreActive(task)}
-                        className="inline-flex items-center gap-1 font-medium text-[#0D8EFF] hover:underline"
+                        className="inline-flex items-center gap-1 font-medium text-[#0E4E7B] hover:underline"
                       >
                         <RotateCcw className="h-3 w-3" aria-hidden="true" />
                         Reopen
@@ -553,7 +645,7 @@ export function TaskItem({
                       <button
                         type="button"
                         onClick={() => onRestoreActive(task)}
-                        className="inline-flex items-center gap-1 font-medium text-[#0D8EFF] hover:underline"
+                        className="inline-flex items-center gap-1 font-medium text-[#0E4E7B] hover:underline"
                       >
                         <RotateCcw className="h-3 w-3" aria-hidden="true" />
                         Reopen
@@ -580,62 +672,87 @@ export function TaskItem({
         {/* Row Action Buttons */}
         {!isEditing && (
           <div className="flex shrink-0 items-center gap-1">
+            {/* Live Task Timer Start / Continue / Pause (works on both Today & Previous Days) */}
             <button
               type="button"
-              onClick={() => setCommentComposerOpen((v) => !v)}
-              title="Add a comment or note on what you did"
-              aria-label={`Comment on "${task.title}"`}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                commentComposerOpen || (task.comments?.length ?? 0) > 0
-                  ? 'bg-sky-50 text-[#0D8EFF] dark:bg-sky-950/50 dark:text-sky-300'
-                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden md:inline">
-                Comment{task.comments && task.comments.length > 0 ? ` (${task.comments.length})` : ''}
-              </span>
-            </button>
-            {/* Quick Task Timer Play/Pause or Past-Day Time Log */}
-            <button
-              type="button"
-              onClick={() => {
-                if (isPastDay) {
-                  setIsExpanded((v) => !v);
-                } else {
-                  onToggleTaskTimer(task);
-                }
-              }}
+              onClick={() => onToggleTaskTimer(task)}
               title={
-                isPastDay
-                  ? 'Log or edit time spent on this task'
-                  : isTimerRunning
+                isTimerRunning
                   ? 'Pause task timer'
-                  : 'Start timer for this task'
+                  : isPastDay || isCompleted
+                  ? 'Continue live timer on this task'
+                  : 'Start live timer for this task'
               }
               aria-label={
-                isPastDay
-                  ? `Log time for ${task.title}`
-                  : isTimerRunning
+                isTimerRunning
                   ? `Pause timer for ${task.title}`
+                  : isPastDay || isCompleted
+                  ? `Continue timer for ${task.title}`
                   : `Start timer for ${task.title}`
               }
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 isTimerRunning
-                  ? 'bg-[#0D8EFF] text-white'
-                  : 'text-slate-500 hover:bg-sky-50 hover:text-sky-700 dark:text-slate-400 dark:hover:bg-sky-950/50 dark:hover:text-sky-300'
+                  ? 'bg-[#0E4E7B] text-white shadow-xs'
+                  : 'border border-slate-200 bg-white text-slate-700 hover:border-[#0E4E7B] hover:text-[#0E4E7B] dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-sky-400 dark:hover:text-sky-300'
               }`}
             >
-              {isPastDay ? (
-                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : isTimerRunning ? (
-                <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+              {isTimerRunning ? (
+                <span className="inline-flex items-end gap-[2px] h-3" aria-hidden="true">
+                  {[0, 0.2, 0.4].map((delay, idx) => (
+                    <motion.span
+                      key={idx}
+                      animate={{ scaleY: [0.35, 1, 0.45] }}
+                      transition={{ duration: 0.85, repeat: Infinity, delay, ease: 'easeInOut' }}
+                      className="w-[2px] h-full origin-bottom rounded-full bg-white"
+                    />
+                  ))}
+                </span>
               ) : (
                 <Play className="h-3.5 w-3.5" aria-hidden="true" />
               )}
-              <span className="hidden lg:inline">
-                {isPastDay ? 'Log Time' : isTimerRunning ? 'Running' : 'Timer'}
+              <span>
+                {isTimerRunning
+                  ? 'Running'
+                  : isPastDay || isCompleted
+                  ? 'Continue'
+                  : 'Timer'}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setRatingOpen((v) => !v)}
+              title="Rate how well you performed & learned this task"
+              aria-label={`Rate effort for "${task.title}"`}
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                ratingOpen || task.performanceRating
+                  ? 'bg-sky-50 text-[#0E4E7B] dark:bg-sky-950/50 dark:text-sky-300'
+                  : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">
+                {getPerformanceMeta(task.performanceRating)?.shortLabel ?? 'Rate'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCommentComposerOpen((v) => !v)}
+              title="Comments & notes on what you did"
+              aria-label={`Comment on "${task.title}"`}
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                commentComposerOpen || (task.comments?.length ?? 0) > 0
+                  ? 'bg-sky-50 text-[#0E4E7B] dark:bg-sky-950/50 dark:text-sky-300'
+                  : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+              {task.comments && task.comments.length > 0 && (
+                <span className="font-mono text-[11px] tabular-nums">
+                  {task.comments.length}
+                </span>
+              )}
             </button>
 
             {task.status === 'active' && (
@@ -643,29 +760,29 @@ export function TaskItem({
                 <button
                   type="button"
                   onClick={() => openDrawer('alternative')}
-                  title="Log an alternative activity you did instead"
-                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  title="Did something else instead"
+                  aria-label={`Log alternative for "${task.title}"`}
+                  className={`rounded-lg p-1.5 transition-colors ${
                     drawerMode === 'alternative'
                       ? 'bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300'
-                      : 'text-slate-500 hover:bg-cyan-50 hover:text-cyan-700 dark:text-slate-400 dark:hover:bg-cyan-950/50 dark:hover:text-cyan-300'
+                      : 'text-slate-400 hover:bg-cyan-50 hover:text-cyan-700 dark:hover:bg-cyan-950/50 dark:hover:text-cyan-300'
                   }`}
                 >
                   <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span className="hidden sm:inline">Alternative</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => openDrawer('justify')}
-                  title="Mark as not done and provide a valid justification"
-                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  title="Did not do (add justification)"
+                  aria-label={`Justify not doing "${task.title}"`}
+                  className={`rounded-lg p-1.5 transition-colors ${
                     drawerMode === 'justify'
                       ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                      : 'text-slate-500 hover:bg-amber-50 hover:text-amber-700 dark:text-slate-400 dark:hover:bg-amber-950/50 dark:hover:text-amber-300'
+                      : 'text-slate-400 hover:bg-amber-50 hover:text-amber-700 dark:hover:bg-amber-950/50 dark:hover:text-amber-300'
                   }`}
                 >
                   <MessageSquareWarning className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span className="hidden xl:inline">Did not do</span>
                 </button>
               </>
             )}
@@ -675,8 +792,8 @@ export function TaskItem({
               onClick={() => setIsExpanded((v) => !v)}
               aria-expanded={isExpanded}
               aria-label={`Expand timer & details for "${task.title}"`}
-              title="Expand task timer & 15-minute blocks"
-              className={`rounded-md p-1.5 transition-colors ${
+              title="Manual time entry & 15m blocks"
+              className={`rounded-lg p-1.5 transition-colors ${
                 isExpanded
                   ? 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100'
                   : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
@@ -701,16 +818,18 @@ export function TaskItem({
                 setEditScope('today-only');
                 setIsEditing(true);
               }}
+              title="Edit task"
               aria-label={`Edit "${task.title}"`}
-              className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
             >
               <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={() => onDeleteTask(task)}
+              title="Delete task"
               aria-label={`Delete "${task.title}"`}
-              className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/50 dark:hover:text-red-400"
+              className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/50 dark:hover:text-red-400"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -744,29 +863,27 @@ export function TaskItem({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {!isPastDay && (
-                  <button
-                    type="button"
-                    onClick={() => onToggleTaskTimer(task)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold text-white transition-colors ${
-                      isTimerRunning
-                        ? 'bg-slate-800 hover:bg-slate-700 dark:bg-slate-700'
-                        : 'bg-[#0D8EFF] hover:bg-[#0A7AE0]'
-                    }`}
-                  >
-                    {isTimerRunning ? (
-                      <>
-                        <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Pause Timer</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Start Timer</span>
-                      </>
-                    )}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => onToggleTaskTimer(task)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold text-white transition-colors ${
+                    isTimerRunning
+                      ? 'bg-slate-800 hover:bg-slate-700 dark:bg-slate-700'
+                      : 'bg-[#0E4E7B] hover:bg-[#135D90]'
+                  }`}
+                >
+                  {isTimerRunning ? (
+                    <>
+                      <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Pause Timer</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{isPastDay || isCompleted ? 'Continue Timer' : 'Start Timer'}</span>
+                    </>
+                  )}
+                </button>
 
                 <button
                   type="button"
@@ -818,7 +935,7 @@ export function TaskItem({
                     onChange={(e) => setManualHours(e.target.value)}
                     placeholder="0"
                     aria-label="Hours to add or set"
-                    className="w-14 rounded-md border border-slate-300 bg-white px-2 py-1 text-center font-mono text-xs tabular-nums text-slate-900 focus:border-[#0D8EFF] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    className="w-14 rounded-md border border-slate-300 bg-white px-2 py-1 text-center font-mono text-xs tabular-nums text-slate-900 focus:border-[#0E4E7B] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   />
                   <span className="text-xs text-slate-500 dark:text-slate-400">h</span>
                 </div>
@@ -831,7 +948,7 @@ export function TaskItem({
                     onChange={(e) => setManualMinutes(e.target.value)}
                     placeholder="25"
                     aria-label="Minutes to add or set"
-                    className="w-16 rounded-md border border-slate-300 bg-white px-2 py-1 text-center font-mono text-xs tabular-nums text-slate-900 focus:border-[#0D8EFF] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    className="w-16 rounded-md border border-slate-300 bg-white px-2 py-1 text-center font-mono text-xs tabular-nums text-slate-900 focus:border-[#0E4E7B] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   />
                   <span className="text-xs text-slate-500 dark:text-slate-400">m</span>
                 </div>
@@ -849,7 +966,7 @@ export function TaskItem({
                     setManualHours('');
                     setManualMinutes('');
                   }}
-                  className="inline-flex items-center gap-1 rounded-md border border-[#0D8EFF] bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-100 dark:border-sky-500 dark:bg-sky-950/60 dark:text-sky-200 dark:hover:bg-sky-900/60"
+                  className="inline-flex items-center gap-1 rounded-md border border-[#0E4E7B] bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-100 dark:border-sky-500 dark:bg-sky-950/60 dark:text-sky-200 dark:hover:bg-sky-900/60"
                 >
                   <Plus className="h-3 w-3" aria-hidden="true" />
                   <span>Add Time</span>
@@ -884,7 +1001,7 @@ export function TaskItem({
                 <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
                   <div
                     style={{ width: `${currentBlockPct}%` }}
-                    className="h-full bg-[#0D8EFF] transition-all duration-300"
+                    className="h-full bg-[#0E4E7B] transition-all duration-300"
                   />
                 </div>
               </div>
@@ -1001,7 +1118,7 @@ export function TaskItem({
                     key={item}
                     type="button"
                     onClick={() => appendSuggestion(item)}
-                    className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-600 transition-colors hover:border-[#0D8EFF] hover:text-sky-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:text-sky-300"
+                    className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-600 transition-colors hover:border-[#0E4E7B] hover:text-sky-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:text-sky-300"
                   >
                     + {item}
                   </button>

@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   Clock,
-  Download,
   Eye,
   EyeOff,
   Lock,
@@ -25,6 +25,7 @@ interface TopBarProps {
   focusSeconds: number;
   timerRunning: boolean;
   activeTaskTitle?: string;
+  activeTaskDateLabel?: string;
   privacyBlur: boolean;
   hasPasscode: boolean;
   onTogglePrivacyBlur: () => void;
@@ -34,9 +35,6 @@ interface TopBarProps {
   onAdjustFocusTime: (deltaSeconds: number) => void;
   onSetFocusTime: (totalSeconds: number) => void;
   onToggleTheme: () => void;
-  onExportJson: () => void;
-  onResetRecurring: () => void;
-  hasRecurring: boolean;
   onOpenMobileMenu: () => void;
 }
 
@@ -45,7 +43,7 @@ const TAB_TITLES: Record<WorkspaceTab, string> = {
   tasks: 'Daily Tasks',
   weekly: 'Weekly Goals',
   schedule: 'Day Overrides & Schedule',
-  history: 'Reports & History',
+  history: 'Work History & Reports',
   notes: 'Daily Notes',
   backup: 'Backup & Settings',
 };
@@ -57,6 +55,7 @@ export function TopBar({
   focusSeconds,
   timerRunning,
   activeTaskTitle,
+  activeTaskDateLabel,
   privacyBlur,
   hasPasscode,
   onTogglePrivacyBlur,
@@ -66,9 +65,6 @@ export function TopBar({
   onAdjustFocusTime,
   onSetFocusTime,
   onToggleTheme,
-  onExportJson,
-  onResetRecurring,
-  hasRecurring,
   onOpenMobileMenu,
 }: TopBarProps) {
   const [timerEditorOpen, setTimerEditorOpen] = useState(false);
@@ -118,7 +114,7 @@ export function TopBar({
   };
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95">
+    <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-950/95">
       <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
         {/* Left Zone: Mobile Trigger + View Title + Local Date */}
         <div className="flex items-center gap-3 min-w-0">
@@ -132,7 +128,7 @@ export function TopBar({
           </button>
 
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 min-w-0">
-            <h1 className="font-display text-base font-bold text-slate-900 dark:text-slate-50 whitespace-nowrap">
+            <h1 className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap">
               {TAB_TITLES[activeTab]}
             </h1>
             <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
@@ -141,57 +137,88 @@ export function TopBar({
           </div>
         </div>
 
-        {/* Right Zone: Focus Timer + Privacy + Quick Actions */}
+        {/* Right Zone: Live Animated Timer + Privacy + Theme */}
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <div ref={editorRef} className="relative">
-            <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-800">
-              <Clock
-                className={`h-3.5 w-3.5 ${
-                  timerRunning ? 'text-[#0D8EFF]' : 'text-slate-400'
-                }`}
-                aria-hidden="true"
-              />
+            <div
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 transition-colors ${
+                timerRunning
+                  ? 'border-[#0E4E7B]/40 bg-sky-50/70 dark:border-sky-500/40 dark:bg-sky-950/40'
+                  : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900'
+              }`}
+            >
+              {timerRunning ? (
+                <span className="inline-flex items-end gap-[2px] h-3.5 mr-0.5" aria-hidden="true">
+                  {[0, 0.18, 0.36].map((delay, i) => (
+                    <motion.span
+                      key={i}
+                      animate={{ scaleY: [0.35, 1, 0.45] }}
+                      transition={{
+                        duration: 0.9,
+                        repeat: Infinity,
+                        delay,
+                        ease: 'easeInOut',
+                      }}
+                      className="w-[2.5px] h-full origin-bottom rounded-full bg-[#0E4E7B] dark:bg-sky-400"
+                    />
+                  ))}
+                </span>
+              ) : (
+                <Clock className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+              )}
+
               {activeTaskTitle && (
-                <span
-                  className={`hidden sm:inline max-w-[120px] truncate text-xs font-medium text-[#0D8EFF] ${
-                    privacyBlur ? 'blur-[4px] select-none' : ''
-                  }`}
-                >
-                  {activeTaskTitle}
+                <span className="hidden sm:inline-flex items-center gap-1 text-xs font-medium text-[#0E4E7B] dark:text-sky-300">
+                  {activeTaskDateLabel && (
+                    <span className="text-slate-500 dark:text-slate-400">
+                      {activeTaskDateLabel} ·
+                    </span>
+                  )}
+                  <span
+                    className={`max-w-[130px] truncate ${
+                      privacyBlur ? 'blur-[4px] select-none' : ''
+                    }`}
+                  >
+                    {activeTaskTitle}
+                  </span>
                 </span>
               )}
+
               <span className="font-mono text-xs font-semibold tabular-nums text-slate-800 dark:text-slate-100">
                 {formatFocusDuration(focusSeconds)}
               </span>
+
               <button
                 type="button"
                 onClick={onToggleTimer}
                 aria-label={timerRunning ? 'Pause focus timer' : 'Start focus timer'}
-                className="ml-1 rounded p-0.5 text-slate-600 hover:bg-slate-200 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                className="ml-1 rounded-md p-1 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
               >
                 {timerRunning ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
               </button>
+
               <button
                 type="button"
                 onClick={() => setTimerEditorOpen((v) => !v)}
                 aria-label="Add or edit timer time"
                 aria-expanded={timerEditorOpen}
                 title="Add or set timing"
-                className={`rounded p-0.5 transition-colors ${
+                className={`rounded-md p-1 transition-colors ${
                   timerEditorOpen
-                    ? 'bg-[#0D8EFF] text-white'
-                    : 'text-slate-500 hover:bg-slate-200 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white'
+                    ? 'bg-[#0E4E7B] text-white'
+                    : 'text-slate-500 hover:bg-slate-200/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white'
                 }`}
               >
                 <Plus className="h-3 w-3" />
               </button>
+
               {focusSeconds > 0 && (
                 <button
                   type="button"
                   onClick={onResetTimer}
                   aria-label="Reset today's focus timer"
                   title="Reset timer"
-                  className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800 dark:hover:bg-slate-700 dark:hover:text-slate-100"
+                  className="rounded-md p-1 text-slate-400 hover:bg-slate-200/80 hover:text-slate-800 dark:hover:bg-slate-700 dark:hover:text-slate-100"
                 >
                   <RotateCcw className="h-3 w-3" />
                 </button>
@@ -237,14 +264,17 @@ export function TopBar({
                         onAdjustFocusTime(preset.sec);
                         setTimerEditorOpen(false);
                       }}
-                      className="rounded-md border border-slate-200 bg-slate-50 py-1 font-mono text-xs font-medium text-slate-700 hover:border-[#0D8EFF] hover:text-[#0D8EFF] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                      className="rounded-md border border-slate-200 bg-slate-50 py-1 font-mono text-xs font-medium text-slate-700 hover:border-[#0E4E7B] hover:text-[#0E4E7B] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                     >
                       {preset.label}
                     </button>
                   ))}
                 </div>
 
-                <form onSubmit={handleAddCustom} className="mt-3 space-y-2.5 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                <form
+                  onSubmit={handleAddCustom}
+                  className="mt-3 space-y-2.5 border-t border-slate-100 pt-2.5 dark:border-slate-800"
+                >
                   <div className="flex items-center gap-2">
                     <div className="flex flex-1 items-center gap-1">
                       <input
@@ -255,7 +285,7 @@ export function TopBar({
                         onChange={(e) => setHoursInput(e.target.value)}
                         placeholder="0"
                         aria-label="Hours"
-                        className="w-full rounded-md border border-slate-300 bg-slate-50 px-2 py-1 text-center font-mono text-xs tabular-nums text-slate-900 focus:border-[#0D8EFF] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                        className="w-full rounded-md border border-slate-300 bg-slate-50 px-2 py-1 text-center font-mono text-xs tabular-nums text-slate-900 focus:border-[#0E4E7B] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                       <span className="text-xs text-slate-500">h</span>
                     </div>
@@ -268,7 +298,7 @@ export function TopBar({
                         onChange={(e) => setMinutesInput(e.target.value)}
                         placeholder="25"
                         aria-label="Minutes"
-                        className="w-full rounded-md border border-slate-300 bg-slate-50 px-2 py-1 text-center font-mono text-xs tabular-nums text-slate-900 focus:border-[#0D8EFF] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                        className="w-full rounded-md border border-slate-300 bg-slate-50 px-2 py-1 text-center font-mono text-xs tabular-nums text-slate-900 focus:border-[#0E4E7B] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                       <span className="text-xs text-slate-500">m</span>
                     </div>
@@ -277,7 +307,7 @@ export function TopBar({
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
                       type="submit"
-                      className="rounded-md bg-[#0D8EFF] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0A7AE0]"
+                      className="rounded-md bg-[#0E4E7B] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#135D90]"
                     >
                       + Add Time
                     </button>
@@ -299,10 +329,10 @@ export function TopBar({
             onClick={onTogglePrivacyBlur}
             title={privacyBlur ? 'Show task titles & notes' : 'Blur sensitive tasks & notes'}
             aria-label={privacyBlur ? 'Disable screen privacy blur' : 'Enable screen privacy blur'}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               privacyBlur
-                ? 'border-[#0D8EFF] bg-sky-50 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+                ? 'border-[#0E4E7B] bg-sky-50 text-[#0E4E7B] dark:bg-sky-950/50 dark:text-sky-300'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
             }`}
           >
             {privacyBlur ? (
@@ -319,31 +349,10 @@ export function TopBar({
               onClick={onLockWorkspace}
               title="Lock workspace with passcode"
               aria-label="Lock workspace"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
             >
               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden xl:inline">Lock</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={onExportJson}
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
-          >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Export</span>
-          </button>
-
-          {hasRecurring && (
-            <button
-              type="button"
-              onClick={onResetRecurring}
-              title="Reset today's recurring tasks"
-              className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Reset Daily</span>
+              <span className="hidden md:inline">Lock</span>
             </button>
           )}
 
@@ -351,7 +360,7 @@ export function TopBar({
             type="button"
             onClick={onToggleTheme}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
           >
             {theme === 'dark' ? (
               <>

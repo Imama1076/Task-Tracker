@@ -114,7 +114,7 @@ export function HistoryAnalyticsView({
             <span className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50">
               {avg14Rate}%
             </span>
-            <TrendingUp className="h-3.5 w-3.5 text-[#0D8EFF]" aria-hidden="true" />
+            <TrendingUp className="h-3.5 w-3.5 text-[#0E4E7B]" aria-hidden="true" />
           </div>
           <p className="mt-1 font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
             Across {recordedEntries.length} active days
@@ -162,7 +162,7 @@ export function HistoryAnalyticsView({
           </div>
           <div className="flex items-center gap-4 text-xs text-slate-600 dark:text-slate-400">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#0D8EFF]" />
+              <span className="h-2.5 w-2.5 rounded-sm bg-[#0E4E7B]" />
               Done
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -206,7 +206,7 @@ export function HistoryAnalyticsView({
                 <div
                   className={`flex w-full max-w-[32px] flex-1 flex-col justify-end overflow-hidden rounded-md bg-slate-100 transition-all dark:bg-slate-800 ${
                     isSelected
-                      ? 'ring-2 ring-[#0D8EFF] ring-offset-2 ring-offset-white dark:ring-offset-slate-900'
+                      ? 'ring-2 ring-[#0E4E7B] ring-offset-2 ring-offset-white dark:ring-offset-slate-900'
                       : 'group-hover:bg-slate-200 dark:group-hover:bg-slate-700'
                   }`}
                 >
@@ -217,13 +217,13 @@ export function HistoryAnalyticsView({
                     <div style={{ height: `${altPct}%` }} className="w-full bg-cyan-400" />
                   )}
                   {completedPct > 0 && (
-                    <div style={{ height: `${completedPct}%` }} className="w-full bg-[#0D8EFF]" />
+                    <div style={{ height: `${completedPct}%` }} className="w-full bg-[#0E4E7B]" />
                   )}
                 </div>
                 <span
                   className={`font-mono text-[11px] tabular-nums ${
                     isSelected
-                      ? 'font-semibold text-[#0D8EFF]'
+                      ? 'font-semibold text-[#0E4E7B]'
                       : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
@@ -240,7 +240,7 @@ export function HistoryAnalyticsView({
         <section className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-6 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
             <div className="flex items-center gap-2">
-              <Calendar className="h-4 w-4 text-[#0D8EFF]" aria-hidden="true" />
+              <Calendar className="h-4 w-4 text-[#0E4E7B]" aria-hidden="true" />
               <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
                 {formatFullDate(selectedDateKey)}
               </h3>
@@ -255,7 +255,7 @@ export function HistoryAnalyticsView({
                 type="button"
                 onClick={() => onOpenDateInDashboard(selectedDateKey)}
                 title={`Open ${selectedDateKey} in Daily Tasks to add, remove, or edit activities`}
-                className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50/70 px-2.5 py-1 text-xs font-medium text-[#0D8EFF] transition-colors hover:bg-sky-100 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-300 dark:hover:bg-sky-950/70"
+                className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50/70 px-2.5 py-1 text-xs font-medium text-[#0E4E7B] transition-colors hover:bg-sky-100 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-300 dark:hover:bg-sky-950/70"
               >
                 <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Edit in Daily Tasks</span>
@@ -322,7 +322,7 @@ export function HistoryAnalyticsView({
                           className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
                             commentTargetKey === `${selectedDateKey}:${task.id}` ||
                             (task.comments?.length ?? 0) > 0
-                              ? 'bg-sky-50 text-[#0D8EFF] dark:bg-sky-950/50 dark:text-sky-300'
+                              ? 'bg-sky-50 text-[#0E4E7B] dark:bg-sky-950/50 dark:text-sky-300'
                               : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800'
                           }`}
                         >
@@ -440,7 +440,7 @@ export function HistoryAnalyticsView({
                         onClick={() => setSelectedDateKey(dateKey)}
                         className={`cursor-pointer transition-colors ${
                           isSelected
-                            ? 'bg-[#06183A] text-white dark:bg-[#0D8EFF]/20'
+                            ? 'bg-[#06080D] text-white dark:bg-[#0E4E7B]/35'
                             : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
                         }`}
                       >

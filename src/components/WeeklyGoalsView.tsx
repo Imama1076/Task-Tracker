@@ -193,7 +193,7 @@ export function WeeklyGoalsView({
             <button
               type="button"
               onClick={() => setSelectedWeek(currentWeekStart)}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0D8EFF] hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0E4E7B] hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
             >
               This Week
             </button>
@@ -223,7 +223,7 @@ export function WeeklyGoalsView({
                 if (formError) setFormError('');
               }}
               placeholder="e.g., 4 gym sessions or ship client redesign"
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0D8EFF] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0E4E7B] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
           </div>
 
@@ -241,7 +241,7 @@ export function WeeklyGoalsView({
               max={999}
               value={targetCount}
               onChange={(e) => setTargetCount(Math.max(1, Number(e.target.value) || 1))}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-[#0D8EFF] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-[#0E4E7B] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
           </div>
 
@@ -256,7 +256,7 @@ export function WeeklyGoalsView({
               id="weekly-goal-category"
               value={category}
               onChange={(e) => setCategory(e.target.value as TaskCategory)}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0D8EFF] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0E4E7B] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             >
               <option value="general">General</option>
               <option value="client">Client Work</option>
@@ -274,7 +274,7 @@ export function WeeklyGoalsView({
               id="weekly-goal-priority"
               value={priority}
               onChange={(e) => setPriority(e.target.value as Priority)}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm text-slate-900 focus:border-[#0D8EFF] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm text-slate-900 focus:border-[#0E4E7B] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             >
               <option value="high">High</option>
               <option value="medium">Med</option>
@@ -285,7 +285,7 @@ export function WeeklyGoalsView({
           <div className="md:col-span-2">
             <button
               type="submit"
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#0D8EFF] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0A7AE0] active:scale-[0.98] whitespace-nowrap shrink-0"
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#0E4E7B] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#135D90] active:scale-[0.98] whitespace-nowrap shrink-0"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>Add Goal</span>
@@ -382,7 +382,7 @@ export function WeeklyGoalsView({
                         autoFocus
                         value={editTitle}
                         onChange={(e) => setEditTitle(e.target.value)}
-                        className="w-full rounded-lg border border-[#0D8EFF] bg-white px-3 py-2 text-sm dark:bg-slate-950"
+                        className="w-full rounded-lg border border-[#0E4E7B] bg-white px-3 py-2 text-sm dark:bg-slate-950"
                       />
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
@@ -414,7 +414,7 @@ export function WeeklyGoalsView({
                           </button>
                           <button
                             type="submit"
-                            className="rounded-md bg-[#0D8EFF] px-3 py-1 text-xs font-semibold text-white"
+                            className="rounded-md bg-[#0E4E7B] px-3 py-1 text-xs font-semibold text-white"
                           >
                             Save
                           </button>
@@ -493,7 +493,7 @@ export function WeeklyGoalsView({
                             title="Add a comment or progress note"
                             className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
                               commentGoalId === goal.id || (goal.comments?.length ?? 0) > 0
-                                ? 'bg-sky-50 text-[#0D8EFF] dark:bg-sky-950/50 dark:text-sky-300'
+                                ? 'bg-sky-50 text-[#0E4E7B] dark:bg-sky-950/50 dark:text-sky-300'
                                 : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
                             }`}
                           >
@@ -542,7 +542,7 @@ export function WeeklyGoalsView({
                               ? 'bg-cyan-500'
                               : isMissed
                               ? 'bg-amber-500'
-                              : 'bg-[#0D8EFF]'
+                              : 'bg-[#0E4E7B]'
                           }`}
                         />
                       </div>
@@ -713,7 +713,7 @@ export function WeeklyGoalsView({
                                     );
                                     setDrawerError('');
                                   }}
-                                  className="rounded border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-600 hover:border-[#0D8EFF] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                                  className="rounded border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-600 hover:border-[#0E4E7B] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                                 >
                                   + {reason}
                                 </button>
@@ -734,7 +734,7 @@ export function WeeklyGoalsView({
                                   ? 'Write what you accomplished instead...'
                                   : 'Write your valid justification...'
                               }
-                              className="mt-2.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0D8EFF] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                              className="mt-2.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0E4E7B] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                             />
 
                             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">

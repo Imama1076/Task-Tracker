@@ -255,7 +255,7 @@ export function BackupSettingsView({
               }
               className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
                 state.settings.autoArchiveCompletedOneOffs
-                  ? 'bg-[#0D8EFF]'
+                  ? 'bg-[#0E4E7B]'
                   : 'bg-slate-300 dark:bg-slate-700'
               }`}
             >
@@ -287,7 +287,7 @@ export function BackupSettingsView({
               }
               className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
                 state.settings.autoAdjustForClientPriority
-                  ? 'bg-[#0D8EFF]'
+                  ? 'bg-[#0E4E7B]'
                   : 'bg-slate-300 dark:bg-slate-700'
               }`}
             >
@@ -326,7 +326,7 @@ export function BackupSettingsView({
           {/* Device Passcode Lock */}
           <div className="space-y-3 border-t border-slate-100 pt-4 dark:border-slate-800">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-[#0D8EFF]" aria-hidden="true" />
+              <ShieldCheck className="h-4 w-4 text-[#0E4E7B]" aria-hidden="true" />
               <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
                 Device Passcode Lock (Optional)
               </p>
@@ -420,7 +420,7 @@ export function BackupSettingsView({
             <button
               type="button"
               onClick={handleDownloadBackup}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#0D8EFF] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0A7AE0]"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#0E4E7B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#135D90]"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Export JSON Backup</span>
@@ -459,7 +459,7 @@ export function BackupSettingsView({
                 if (importStatus) setImportStatus(null);
               }}
               placeholder='{"version": 2, "recurringTasks": [...], ...}'
-              className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-[#0D8EFF] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-[#0E4E7B] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
             />
             <button
               type="submit"

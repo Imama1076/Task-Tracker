@@ -141,7 +141,7 @@ export function TaskComposerModal({
                     if (error) setError('');
                   }}
                   placeholder="e.g., 45 min strength workout or Deliver client landing page"
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0D8EFF] focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0E4E7B] focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
                 {error && <p className="mt-1.5 text-xs text-red-600 dark:text-red-400">{error}</p>}
               </div>
@@ -157,7 +157,7 @@ export function TaskComposerModal({
                     onClick={() => setType('recurring')}
                     className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-xs font-medium transition-colors ${
                       type === 'recurring'
-                        ? 'border-[#0D8EFF] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
+                        ? 'border-[#0E4E7B] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
                         : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400 dark:hover:bg-slate-800'
                     }`}
                   >
@@ -169,7 +169,7 @@ export function TaskComposerModal({
                     onClick={() => setType('one-off')}
                     className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-xs font-medium transition-colors ${
                       type === 'one-off'
-                        ? 'border-[#0D8EFF] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
+                        ? 'border-[#0E4E7B] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
                         : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400 dark:hover:bg-slate-800'
                     }`}
                   >
@@ -198,7 +198,7 @@ export function TaskComposerModal({
                         type="date"
                         value={scheduledDate}
                         onChange={(e) => setScheduledDate(e.target.value || defaultDate)}
-                        className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 font-mono text-xs text-slate-900 focus:border-[#0D8EFF] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                        className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 font-mono text-xs text-slate-900 focus:border-[#0E4E7B] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                     </div>
                   </div>
@@ -215,7 +215,7 @@ export function TaskComposerModal({
                     id="modal-task-target-min"
                     value={targetMinutes}
                     onChange={(e) => setTargetMinutes(e.target.value)}
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#0D8EFF] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#0E4E7B] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   >
                     <option value="">Open timer (no limit)</option>
                     <option value="15">15 minutes</option>
@@ -235,7 +235,7 @@ export function TaskComposerModal({
                         onChange={(e) => setCustomMinutes(e.target.value)}
                         aria-label="Custom target timer minutes"
                         placeholder="e.g. 25"
-                        className="w-28 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs tabular-nums text-slate-900 focus:border-[#0D8EFF] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                        className="w-28 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs tabular-nums text-slate-900 focus:border-[#0E4E7B] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                       <span className="text-xs text-slate-500 dark:text-slate-400">
                         minutes
@@ -257,7 +257,7 @@ export function TaskComposerModal({
                       onClick={() => setCategory('general')}
                       className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors ${
                         category === 'general'
-                          ? 'border-[#0D8EFF] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
+                          ? 'border-[#0E4E7B] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
                           : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400'
                       }`}
                     >
@@ -268,7 +268,7 @@ export function TaskComposerModal({
                       onClick={() => setCategory('client')}
                       className={`inline-flex items-center justify-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors ${
                         category === 'client'
-                          ? 'border-[#0D8EFF] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
+                          ? 'border-[#0E4E7B] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
                           : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400'
                       }`}
                     >
@@ -290,7 +290,7 @@ export function TaskComposerModal({
                         onClick={() => setPriority(p)}
                         className={`rounded-lg border px-2 py-2 text-xs font-medium capitalize transition-colors ${
                           priority === p
-                            ? 'border-[#0D8EFF] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
+                            ? 'border-[#0E4E7B] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
                             : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400'
                         }`}
                       >
@@ -308,7 +308,7 @@ export function TaskComposerModal({
                     type="checkbox"
                     checked={autoAdjustLowerTasks}
                     onChange={(e) => setAutoAdjustLowerTasks(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-sky-400 text-[#0D8EFF] focus:ring-sky-500"
+                    className="mt-0.5 h-4 w-4 rounded border-sky-400 text-[#0E4E7B] focus:ring-sky-500"
                   />
                   <span>
                     <strong className="font-semibold">Adjust today&apos;s schedule automatically:</strong>{' '}
@@ -331,7 +331,7 @@ export function TaskComposerModal({
                   value={initialComment}
                   onChange={(e) => setInitialComment(e.target.value)}
                   placeholder="Write what you did, notes, or details for this task..."
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0D8EFF] focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0E4E7B] focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
 
@@ -345,7 +345,7 @@ export function TaskComposerModal({
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-[#0D8EFF] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0A7AE0] active:scale-[0.98]"
+                  className="rounded-lg bg-[#0E4E7B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#135D90] active:scale-[0.98]"
                 >
                   Add Task
                 </button>

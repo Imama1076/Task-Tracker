@@ -30,6 +30,79 @@
   text-wrap: balance;
 }
 
+@keyframes ambientFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes ambientOrbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ambientSheen {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-18deg);
+  }
+}
+
+@keyframes ambientWave {
+  0%, 100% {
+    transform: translateY(0px) scaleX(1.02);
+  }
+  50% {
+    transform: translateY(-3px) scaleX(1);
+  }
+}
+
+@keyframes ambientBeacon {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+.animate-ambient-float {
+  animation: ambientFloat 4.6s ease-in-out infinite;
+}
+
+.animate-ambient-orbit {
+  animation: ambientOrbit 24s linear infinite;
+  transform-origin: center;
+}
+
+.animate-ambient-sheen {
+  animation: ambientSheen 3.6s ease-in-out infinite;
+}
+
+.animate-ambient-wave {
+  animation: ambientWave 3.2s ease-in-out infinite;
+}
+
+.animate-ambient-beacon {
+  animation: ambientBeacon 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  transform-origin: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

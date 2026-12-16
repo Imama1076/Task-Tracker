@@ -6,16 +6,19 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
+  Moon,
   Plus,
   Repeat,
   Search,
   Trash2,
+  X,
 } from 'lucide-react';
 import { BackupSettingsView } from './components/BackupSettingsView';
-import { ConfirmDialog } from './components/ConfirmDialog';
 import { DailyNotesPanel } from './components/DailyNotesPanel';
 import { DashboardOverview } from './components/DashboardOverview';
 import { DayOverridesView } from './components/DayOverridesView';
+import { DaySummaryRail } from './components/DaySummaryRail';
 import { HistoryAnalyticsView } from './components/HistoryAnalyticsView';
 import { PrivacyLockScreen } from './components/PrivacyLockScreen';
 import { Sidebar } from './components/Sidebar';
@@ -33,6 +36,7 @@ import {
   SortOption,
   StatusFilter,
   TaskCategory,
+  TaskPerformanceRating,
   TaskType,
   TypeFilter,
   UnifiedTaskView,
@@ -40,7 +44,6 @@ import {
   WorkspaceTab,
 } from './types/tracker';
 import {
-  formatFullDate,
   formatReadableDate,
   getLocalDateKey,
   getWeekStartKey,
@@ -86,7 +89,8 @@ export default function App() {
   );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isNewTaskModalOpen, setIsNewTaskModalOpen] = useState(false);
-  const [confirmResetRecurringOpen, setConfirmResetRecurringOpen] = useState(false);
+  const [isAfterMidnight, setIsAfterMidnight] = useState<boolean>(() => new Date().getHours() < 6);
+  const [midnightNoticeDismissed, setMidnightNoticeDismissed] = useState(false);
 
   // General TopBar timer if no specific task timer is selected
   const [generalTimerRunning, setGeneralTimerRunning] = useState(false);
@@ -175,6 +179,41 @@ export default function App() {
       setState((prev) => {
         const todayKey = prev.lastActiveDate;
         const nowMs = Date.now();
+        const timerDateKey = prev.activeTaskTimer?.dateKey ?? todayKey;
+
+        // Continuing a previous day's task timer (e.g. post-midnight work)
+        if (prev.activeTaskTimer && timerDateKey < todayKey) {
+          const { taskId, lastCheckpointMs } = prev.activeTaskTimer;
+          const baseTasks = getPastDayBaseTasks(prev, timerDateKey);
+          const nextTasks = baseTasks.map((t) =>
+            t.id === taskId ? { ...t, timeSpentSeconds: (t.timeSpentSeconds ?? 0) + 1 } : t
+          );
+          const prevFocus =
+            prev.focusSecondsByDate[timerDateKey] ??
+            prev.historyByDate[timerDateKey]?.focusSeconds ??
+            0;
+          const taskSum = nextTasks.reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0);
+          const nextFocus = Math.max(taskSum, prevFocus + 1);
+          const updatedEntry = recomputeDailyHistoryEntry(timerDateKey, nextTasks, nextFocus);
+          const nextActiveTimer =
+            nowMs - lastCheckpointMs >= 15000
+              ? { ...prev.activeTaskTimer, lastCheckpointMs: nowMs }
+              : prev.activeTaskTimer;
+
+          return {
+            ...prev,
+            activeTaskTimer: nextActiveTimer,
+            focusSecondsByDate: {
+              ...prev.focusSecondsByDate,
+              [timerDateKey]: updatedEntry.focusSeconds,
+            },
+            historyByDate: {
+              ...prev.historyByDate,
+              [timerDateKey]: updatedEntry,
+            },
+          };
+        }
+
         let nextRecurring = prev.recurringTasks;
         let nextOneOffs = prev.oneOffTasks;
         let nextActiveTimer = prev.activeTaskTimer;
@@ -263,6 +302,7 @@ export default function App() {
   // Check every 30s for midnight local date rollover while open
   useEffect(() => {
     const checkRollover = () => {
+      setIsAfterMidnight(new Date().getHours() < 6);
       const todayKey = getLocalDateKey();
       const weekKey = getWeekStartKey();
       setState((prev) => {
@@ -271,6 +311,7 @@ export default function App() {
         }
         const { state: rolled, rolledOverDay } = applyDateRollover(prev, todayKey, weekKey);
         if (rolledOverDay) {
+          setMidnightNoticeDismissed(false);
           showToast('New day started — recurring tasks reset automatically.');
         }
         return rolled;
@@ -308,6 +349,7 @@ export default function App() {
         alternativeText: t.alternativeText,
         justification: t.justification,
         comments: t.comments,
+        performanceRating: t.performanceRating,
         deferredByTaskId: t.deferredByTaskId,
         hasTodayOverride: t.hasTodayOverride,
       }));
@@ -329,13 +371,13 @@ export default function App() {
         alternativeText: t.alternativeText,
         justification: t.justification,
         comments: t.comments,
+        performanceRating: t.performanceRating,
         deferredByTaskId: t.deferredByTaskId,
       }));
 
     return [...recurring, ...oneOffs];
   }, [state.recurringTasks, state.oneOffTasks, state.recurringOverridesByDate, todayKey]);
 
-  const isEditingPastDashboard = dashboardDateKey < todayKey;
   const targetChecklistDate = dashboardDateKey;
   const isChecklistPastDay = targetChecklistDate < todayKey;
 
@@ -367,6 +409,7 @@ export default function App() {
       alternativeText: t.alternativeText,
       justification: t.justification,
       comments: t.comments,
+      performanceRating: t.performanceRating,
     }));
   }, [dashboardDateKey, todayKey, state]);
 
@@ -384,13 +427,52 @@ export default function App() {
 
   const checklistSourceTasks = isChecklistPastDay ? dashboardPastTasks : unifiedTasks;
 
-  const activeTimerTask = useMemo(
-    () =>
-      state.activeTaskTimer
-        ? unifiedTasks.find((t) => t.id === state.activeTaskTimer?.taskId)
-        : undefined,
-    [state.activeTaskTimer, unifiedTasks]
-  );
+  const activeTimerDateKey = state.activeTaskTimer?.dateKey ?? todayKey;
+  const isPastDayTimerRunning = Boolean(state.activeTaskTimer && activeTimerDateKey < todayKey);
+
+  const activeTimerTask: UnifiedTaskView | undefined = useMemo(() => {
+    if (!state.activeTaskTimer) return undefined;
+    if (activeTimerDateKey < todayKey) {
+      const found = getPastDayBaseTasks(state, activeTimerDateKey).find(
+        (t) => t.id === state.activeTaskTimer?.taskId
+      );
+      if (!found) return undefined;
+      return {
+        id: found.id,
+        title: found.title,
+        type: found.type,
+        category: found.category,
+        priority: found.priority,
+        status: found.status,
+        timeSpentSeconds: found.timeSpentSeconds ?? 0,
+        targetMinutes: found.targetMinutes,
+        scheduledDate: activeTimerDateKey,
+        createdAt: `${activeTimerDateKey}T00:00:00.000Z`,
+        completedAt: found.completedAt,
+        alternativeText: found.alternativeText,
+        justification: found.justification,
+        comments: found.comments,
+        performanceRating: found.performanceRating,
+      };
+    }
+    return unifiedTasks.find((t) => t.id === state.activeTaskTimer?.taskId);
+  }, [state, activeTimerDateKey, todayKey, unifiedTasks]);
+
+  const activeTimerTaskDateLabel = isPastDayTimerRunning
+    ? formatReadableDate(activeTimerDateKey, todayKey)
+    : undefined;
+
+  const topBarFocusSeconds = isPastDayTimerRunning
+    ? Math.max(
+        (state.historyByDate[activeTimerDateKey]?.tasks ?? []).reduce(
+          (sum, t) => sum + (t.timeSpentSeconds ?? 0),
+          0
+        ),
+        state.historyByDate[activeTimerDateKey]?.focusSeconds ??
+          state.focusSecondsByDate[activeTimerDateKey] ??
+          0
+      )
+    : todayFocusSeconds;
 
   const activeHighClientTasks = useMemo(
     () =>
@@ -513,7 +595,11 @@ export default function App() {
   const handleToggleTaskTimer = (task: UnifiedTaskView) => {
     setGeneralTimerRunning(false);
     setState((prev) => {
-      if (prev.activeTaskTimer?.taskId === task.id) {
+      const currentTimerDate = prev.activeTaskTimer?.dateKey ?? prev.lastActiveDate;
+      if (
+        prev.activeTaskTimer?.taskId === task.id &&
+        currentTimerDate === targetChecklistDate
+      ) {
         return { ...prev, activeTaskTimer: null };
       }
       const nowMs = Date.now();
@@ -522,6 +608,7 @@ export default function App() {
         activeTaskTimer: {
           taskId: task.id,
           taskType: task.type,
+          dateKey: targetChecklistDate,
           startedAtMs: nowMs,
           lastCheckpointMs: nowMs,
         },
@@ -529,9 +616,11 @@ export default function App() {
     });
   };
 
-  const handleResetTaskTimer = (task: UnifiedTaskView) => {
-    if (isChecklistPastDay) {
-      mutatePastDayTasks(targetChecklistDate, (tasks, prevFocus) => {
+  const handleResetTaskTimer = (task: UnifiedTaskView, overrideDateKey?: string) => {
+    const effectiveDateKey = overrideDateKey ?? targetChecklistDate;
+    const isPast = effectiveDateKey < todayKey;
+    if (isPast) {
+      mutatePastDayTasks(effectiveDateKey, (tasks, prevFocus) => {
         const target = tasks.find((t) => t.id === task.id);
         const prevSec = target?.timeSpentSeconds ?? 0;
         const nextTasks = tasks.map((t) =>
@@ -542,13 +631,23 @@ export default function App() {
           nextFocusSeconds: Math.max(0, prevFocus - prevSec),
         };
       });
+      setState((prev) => {
+        const currentTimerDate = prev.activeTaskTimer?.dateKey ?? prev.lastActiveDate;
+        if (prev.activeTaskTimer?.taskId === task.id && currentTimerDate === effectiveDateKey) {
+          return { ...prev, activeTaskTimer: null };
+        }
+        return prev;
+      });
       showToast('Task timer reset.');
       return;
     }
 
     updateStateWithSnapshot((prev) => {
+      const currentTimerDate = prev.activeTaskTimer?.dateKey ?? prev.lastActiveDate;
       const stopIfActive =
-        prev.activeTaskTimer?.taskId === task.id ? null : prev.activeTaskTimer;
+        prev.activeTaskTimer?.taskId === task.id && currentTimerDate === prev.lastActiveDate
+          ? null
+          : prev.activeTaskTimer;
       const prevTaskSeconds =
         (task.type === 'recurring'
           ? prev.recurringTasks.find((t) => t.id === task.id)?.timeSpentSeconds
@@ -585,9 +684,14 @@ export default function App() {
     showToast('Task timer reset.');
   };
 
-  const handleAdjustTaskTimer = (task: UnifiedTaskView, deltaSeconds: number) => {
-    if (isChecklistPastDay) {
-      mutatePastDayTasks(targetChecklistDate, (tasks, prevFocus) => {
+  const handleAdjustTaskTimer = (
+    task: UnifiedTaskView,
+    deltaSeconds: number,
+    overrideDateKey?: string
+  ) => {
+    const effectiveDateKey = overrideDateKey ?? targetChecklistDate;
+    if (effectiveDateKey < todayKey) {
+      mutatePastDayTasks(effectiveDateKey, (tasks, prevFocus) => {
         const target = tasks.find((t) => t.id === task.id);
         const prevSec = target?.timeSpentSeconds ?? 0;
         const nextSec = Math.max(0, Math.min(86400, prevSec + deltaSeconds));
@@ -640,10 +744,15 @@ export default function App() {
     });
   };
 
-  const handleSetTaskTimerSeconds = (task: UnifiedTaskView, totalSeconds: number) => {
+  const handleSetTaskTimerSeconds = (
+    task: UnifiedTaskView,
+    totalSeconds: number,
+    overrideDateKey?: string
+  ) => {
     const clampedSeconds = Math.max(0, Math.min(86400, Math.round(totalSeconds)));
-    if (isChecklistPastDay) {
-      mutatePastDayTasks(targetChecklistDate, (tasks, prevFocus) => {
+    const effectiveDateKey = overrideDateKey ?? targetChecklistDate;
+    if (effectiveDateKey < todayKey) {
+      mutatePastDayTasks(effectiveDateKey, (tasks, prevFocus) => {
         const target = tasks.find((t) => t.id === task.id);
         const prevSec = target?.timeSpentSeconds ?? 0;
         const actualDelta = clampedSeconds - prevSec;
@@ -698,7 +807,7 @@ export default function App() {
 
   const handleAdjustFocusTime = (deltaSeconds: number) => {
     if (activeTimerTask) {
-      handleAdjustTaskTimer(activeTimerTask, deltaSeconds);
+      handleAdjustTaskTimer(activeTimerTask, deltaSeconds, activeTimerDateKey);
       showToast('Active task timer updated.');
       return;
     }
@@ -719,7 +828,7 @@ export default function App() {
   const handleSetFocusTime = (totalSeconds: number) => {
     const clamped = Math.max(0, Math.min(86400, Math.round(totalSeconds)));
     if (activeTimerTask) {
-      handleSetTaskTimerSeconds(activeTimerTask, clamped);
+      handleSetTaskTimerSeconds(activeTimerTask, clamped, activeTimerDateKey);
       return;
     }
     updateStateWithSnapshot((prev) => ({
@@ -1221,6 +1330,33 @@ export default function App() {
     });
   };
 
+  const handleSetTaskPerformance = (
+    task: UnifiedTaskView,
+    rating: TaskPerformanceRating | undefined,
+    overrideDateKey?: string
+  ) => {
+    const effectiveDateKey = overrideDateKey ?? dashboardDateKey;
+    if (effectiveDateKey < todayKey) {
+      mutatePastDayTasks(effectiveDateKey, (tasks) => ({
+        tasks: tasks.map((t) =>
+          t.id === task.id ? { ...t, performanceRating: rating } : t
+        ),
+      }));
+      showToast(rating ? 'Learning & effort rating saved.' : 'Rating cleared.');
+      return;
+    }
+
+    updateStateWithSnapshot((prev) => {
+      const updater = <T extends { id: string; performanceRating?: TaskPerformanceRating }>(
+        t: T
+      ) => (t.id === task.id ? { ...t, performanceRating: rating } : t);
+      return task.type === 'recurring'
+        ? { ...prev, recurringTasks: prev.recurringTasks.map(updater) }
+        : { ...prev, oneOffTasks: prev.oneOffTasks.map(updater) };
+    });
+    showToast(rating ? 'Learning & effort rating saved.' : 'Rating cleared.');
+  };
+
   const handleSetRecurringDayOverride = useCallback(
     (dateKey: string, taskId: string, override: Partial<RecurringDayOverride> | null) => {
       updateStateWithSnapshot((prev) => {
@@ -1652,19 +1788,30 @@ export default function App() {
           nextFocusSeconds: Math.max(0, prevFocus - removedSec),
         };
       });
-      setState((prev) => ({
-        ...prev,
-        oneOffTasks: prev.oneOffTasks.filter(
-          (t) => !(t.id === task.id && t.scheduledDate === targetChecklistDate)
-        ),
-      }));
+      setState((prev) => {
+        const currentTimerDate = prev.activeTaskTimer?.dateKey ?? prev.lastActiveDate;
+        const stopTimer =
+          prev.activeTaskTimer?.taskId === task.id && currentTimerDate === targetChecklistDate
+            ? null
+            : prev.activeTaskTimer;
+        return {
+          ...prev,
+          activeTaskTimer: stopTimer,
+          oneOffTasks: prev.oneOffTasks.filter(
+            (t) => !(t.id === task.id && t.scheduledDate === targetChecklistDate)
+          ),
+        };
+      });
       showToast('Activity removed from past day.');
       return;
     }
 
     updateStateWithSnapshot((prev) => {
+      const currentTimerDate = prev.activeTaskTimer?.dateKey ?? prev.lastActiveDate;
       const stopActiveTimer =
-        prev.activeTaskTimer?.taskId === task.id ? null : prev.activeTaskTimer;
+        prev.activeTaskTimer?.taskId === task.id && currentTimerDate === prev.lastActiveDate
+          ? null
+          : prev.activeTaskTimer;
       if (task.type === 'recurring') {
         return {
           ...prev,
@@ -1692,6 +1839,7 @@ export default function App() {
         alternativeText: undefined,
         justification: undefined,
         comments: undefined,
+        performanceRating: undefined,
         deferredByTaskId: undefined,
       })),
     }));
@@ -1736,12 +1884,15 @@ export default function App() {
             alternativeText: undefined,
             justification: undefined,
             comments: undefined,
+            performanceRating: undefined,
             deferredByTaskId: undefined,
           }))
         : prev.recurringTasks;
 
+      const activeDate = prev.activeTaskTimer?.dateKey ?? prev.lastActiveDate;
       const stopTimer =
         isRemovingToday ||
+        activeDate === dateKey ||
         (prev.activeTaskTimer && removedTaskIds.has(prev.activeTaskTimer.taskId))
           ? null
           : prev.activeTaskTimer;
@@ -2004,28 +2155,6 @@ export default function App() {
     showToast('Goal moved to current week.');
   };
 
-  const handleQuickExport = () => {
-    const exportPayload: AppState = {
-      ...state,
-      settings: {
-        ...state.settings,
-        passcodeHash: undefined,
-        passcodeSalt: undefined,
-      },
-    };
-    const payload = JSON.stringify(exportPayload, null, 2);
-    const blob = new Blob([payload], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `tasksession-backup-${todayKey}.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    showToast('JSON backup exported.');
-  };
-
   const toggleTheme = (nextTheme?: 'light' | 'dark') => {
     setState((prev) => ({
       ...prev,
@@ -2051,34 +2180,44 @@ export default function App() {
 
   const renderChecklistWorkspace = () => {
     const yesterdayKey = shiftDateKey(todayKey, -1);
-    const pastDoneCount = checklistSourceTasks.filter(
+    const yesterdayTasks = getPastDayBaseTasks(state, yesterdayKey);
+    const allYesterdayTicked =
+      yesterdayTasks.length > 0 && yesterdayTasks.every((t) => t.status !== 'active');
+    const allTodayTicked =
+      checklistSourceTasks.length > 0 &&
+      checklistSourceTasks.every((t) => t.status !== 'active');
+
+    const dayDoneCount = checklistSourceTasks.filter(
       (t) => t.status === 'completed' || t.status === 'alternative'
     ).length;
-    const pastDeferredCount = checklistSourceTasks.filter(
+    const dayDeferredCount = checklistSourceTasks.filter(
       (t) => t.status === 'client_deferred'
     ).length;
-    const pastDenom = Math.max(0, checklistSourceTasks.length - pastDeferredCount);
-    const pastRate =
-      pastDenom > 0
-        ? Math.round((pastDoneCount / pastDenom) * 100)
-        : checklistSourceTasks.length > 0 && pastDeferredCount === checklistSourceTasks.length
+    const dayDenom = Math.max(0, checklistSourceTasks.length - dayDeferredCount);
+    const dayRate =
+      dayDenom > 0
+        ? Math.round((dayDoneCount / dayDenom) * 100)
+        : checklistSourceTasks.length > 0 && dayDeferredCount === checklistSourceTasks.length
         ? 100
         : 0;
-    const pastTotalTimeSeconds = isChecklistPastDay
-      ? dashboardFocusSeconds
-      : todayFocusSeconds;
-    const pastDayNote = state.notesByDate[targetChecklistDate]?.content?.trim();
+    const dayTotalTimeSeconds = isChecklistPastDay ? dashboardFocusSeconds : todayFocusSeconds;
 
     return (
       <div className="space-y-4">
-        {/* Daily Tasks Day Switcher (Previous / Yesterday / Last Active / Today / Date Picker) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+        {/* Clean Unified Day Switcher & Summary */}
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 transition-colors ${
+            isChecklistPastDay
+              ? 'border-sky-200 bg-sky-50/70 dark:border-sky-900/60 dark:bg-sky-950/30'
+              : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+          }`}
+        >
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
+            <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
               <button
                 type="button"
                 onClick={() => setDashboardDateKey(shiftDateKey(targetChecklistDate, -1))}
-                title="Switch to previous day to add, remove, or edit tasks"
+                title="Switch to previous day to edit or continue tasks"
                 className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-white hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-900 dark:hover:text-white"
               >
                 <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2108,7 +2247,7 @@ export default function App() {
                       : 'text-sky-700 hover:bg-white hover:text-sky-900 dark:text-sky-300 dark:hover:bg-slate-900'
                   }`}
                 >
-                  Last Active ({formatReadableDate(lastRecordedPastDate, todayKey)})
+                  Last Active
                 </button>
               )}
 
@@ -2117,7 +2256,7 @@ export default function App() {
                 onClick={() => setDashboardDateKey(todayKey)}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                   !isChecklistPastDay
-                    ? 'bg-[#0D8EFF] text-white shadow-xs'
+                    ? 'bg-[#0E4E7B] text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                 }`}
               >
@@ -2139,8 +2278,8 @@ export default function App() {
               </button>
             </div>
 
-            <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-              <Calendar className="h-3.5 w-3.5 text-[#0D8EFF]" aria-hidden="true" />
+            <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+              <Calendar className="h-3.5 w-3.5 text-[#0E4E7B]" aria-hidden="true" />
               <input
                 type="date"
                 max={todayKey}
@@ -2156,241 +2295,256 @@ export default function App() {
             </label>
           </div>
 
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            {isChecklistPastDay ? (
-              <span className="font-medium text-sky-700 dark:text-sky-400">
-                Editing {formatFullDate(targetChecklistDate)}
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            <span className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300">
+              <span className="font-semibold text-slate-900 dark:text-slate-100">
+                {formatReadableDate(targetChecklistDate, todayKey)}
               </span>
-            ) : (
-              <span>Live Today · {formatFullDate(todayKey)}</span>
+              <span className="text-slate-300 dark:text-slate-700">·</span>
+              <span className="font-mono tabular-nums">
+                {dayDoneCount}/{checklistSourceTasks.length} ({dayRate}%)
+              </span>
+              <span className="text-slate-300 dark:text-slate-700">·</span>
+              <span className="inline-flex items-center gap-1 font-mono tabular-nums font-medium text-slate-800 dark:text-slate-100">
+                <Clock className="h-3 w-3 text-[#0E4E7B]" aria-hidden="true" />
+                {formatShortHoursMinutes(dayTotalTimeSeconds)}
+              </span>
+            </span>
+
+            {isChecklistPastDay && state.recurringTasks.length > 0 && (
+              <button
+                type="button"
+                onClick={() => handleLoadRoutinesIntoPastDay(targetChecklistDate)}
+                className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-xs font-medium text-sky-900 transition-colors hover:bg-sky-100 dark:border-sky-800 dark:bg-slate-900 dark:text-sky-200"
+              >
+                <Repeat className="h-3 w-3" aria-hidden="true" />
+                <span>Load Routines</span>
+              </button>
             )}
-          </span>
-        </div>
 
-        {/* Previous Day Editing Banner & Saved Totals */}
-      <AnimatePresence>
-        {isChecklistPastDay && (
-          <motion.div
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/90 px-4 py-3 text-xs text-sky-950 dark:border-sky-900/60 dark:bg-sky-950/35 dark:text-sky-100"
-          >
-            <div className="flex items-start gap-2.5">
-              <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-[#0D8EFF]" aria-hidden="true" />
-              <div>
-                <p className="font-semibold">
-                  Previous day: {formatFullDate(targetChecklistDate)}
-                </p>
-                <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sky-800 dark:text-sky-300">
-                  <span>
-                    Saved totals:{' '}
-                    <strong className="font-mono tabular-nums">
-                      {pastDoneCount}/{checklistSourceTasks.length}
-                    </strong>{' '}
-                    done ({pastRate}%)
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    Time:{' '}
-                    <strong className="font-mono tabular-nums">
-                      {formatShortHoursMinutes(pastTotalTimeSeconds)}
-                    </strong>
-                  </span>
-                  {pastDayNote && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>Note saved</span>
-                    </>
-                  )}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {state.recurringTasks.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => handleLoadRoutinesIntoPastDay(targetChecklistDate)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-white px-3 py-1.5 text-xs font-medium text-sky-900 transition-colors hover:bg-sky-100 dark:border-sky-800 dark:bg-slate-900 dark:text-sky-200"
-                >
-                  <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Load Daily Routines</span>
-                </button>
-              )}
+            {isChecklistPastDay && (
               <button
                 type="button"
                 onClick={() => setDashboardDateKey(todayKey)}
-                className="rounded-lg bg-[#0D8EFF] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0A7AE0]"
+                className="rounded-lg bg-[#0E4E7B] px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#135D90]"
               >
                 Back to Today
               </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Carried-Over Past Day Tasks Banner (Live Today Only) */}
-      <AnimatePresence>
-        {!isChecklistPastDay && overduePastTasks.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100"
-          >
-            <div className="flex items-start gap-2.5">
-              <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-              <div>
-                <p className="font-semibold">
-                  {overduePastTasks.length}{' '}
-                  {overduePastTasks.length === 1 ? 'task' : 'tasks'} carried over from previous days
-                </p>
-                <p className="mt-0.5 text-amber-800 dark:text-amber-300">
-                  Remove old day tasks quickly or move them into today&apos;s list.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleMoveOverdueToToday}
-                className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200"
-              >
-                Move to Today
-              </button>
-              <button
-                type="button"
-                onClick={handleClearOverdueOneOffs}
-                className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-red-700"
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Remove Past Tasks</span>
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Dynamic High-Priority Client Work Adjustment Banner */}
-      <AnimatePresence>
-        {primaryClientTask && adjustableLowerTasks.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/80 px-4 py-3 text-xs text-sky-950 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-100"
-          >
-            <div className="flex items-start gap-2.5">
-              <Briefcase className="mt-0.5 h-4 w-4 shrink-0 text-[#0D8EFF]" aria-hidden="true" />
-              <div>
-                <p className="font-semibold">
-                  High-priority client work active:{' '}
-                  <span className={state.settings.privacyBlur ? 'blur-[5px] select-none' : ''}>
-                    &ldquo;{primaryClientTask.title}&rdquo;
-                  </span>
-                </p>
-                <p className="mt-0.5 text-sky-800 dark:text-sky-300">
-                  {adjustableLowerTasks.length} lower/medium priority{' '}
-                  {adjustableLowerTasks.length === 1 ? 'task' : 'tasks'} can be adjusted today without affecting your completion rate.
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() =>
-                excuseLowerTasksForClientWork(primaryClientTask.id, primaryClientTask.title)
-              }
-              className="rounded-lg bg-[#0D8EFF] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0A7AE0] whitespace-nowrap shrink-0"
-            >
-              Adjust Lower Tasks Today
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Inline Quick Add Bar */}
-      <form
-        onSubmit={handleQuickAddSubmit}
-        className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900"
-      >
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
-          <input
-            type="text"
-            value={quickTitle}
-            onChange={(e) => setQuickTitle(e.target.value)}
-            placeholder="Add a task, daily routine, or client work item..."
-            aria-label="Quick add task title"
-            className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0D8EFF] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-          />
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800">
-              <button
-                type="button"
-                onClick={() => setQuickType('one-off')}
-                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                  quickType === 'one-off'
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
-                }`}
-              >
-                One-Time
-              </button>
-              <button
-                type="button"
-                onClick={() => setQuickType('recurring')}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                  quickType === 'recurring'
-                    ? 'bg-white text-[#0D8EFF] shadow-xs dark:bg-slate-900 dark:text-sky-400'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
-                }`}
-              >
-                <Repeat className="h-3 w-3" aria-hidden="true" />
-                <span>Daily</span>
-              </button>
-            </div>
-
-            <select
-              aria-label="Category"
-              value={quickCategory}
-              onChange={(e) => setQuickCategory(e.target.value as TaskCategory)}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
-            >
-              <option value="general">General</option>
-              <option value="client">Client Work</option>
-            </select>
-
-            <select
-              aria-label="Priority"
-              value={quickPriority}
-              onChange={(e) => setQuickPriority(e.target.value as Priority)}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
-            >
-              <option value="high">High</option>
-              <option value="medium">Medium</option>
-              <option value="low">Low</option>
-            </select>
-
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1 rounded-lg bg-[#0D8EFF] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0A7AE0] active:scale-[0.98] whitespace-nowrap shrink-0"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Add Task</span>
-            </button>
+            )}
           </div>
         </div>
-      </form>
 
-      {/* Filters & Sort Toolbar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+        {/* Post-Midnight Continuation Notice (12:00 AM - 05:59 AM) */}
+        <AnimatePresence>
+          {!isChecklistPastDay &&
+            isAfterMidnight &&
+            !midnightNoticeDismissed &&
+            yesterdayTasks.length > 0 && (
+              <motion.div
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/80 px-4 py-3 text-xs text-indigo-950 dark:border-indigo-900/60 dark:bg-indigo-950/35 dark:text-indigo-100"
+              >
+                <div className="flex items-start gap-2.5">
+                  <Moon className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                  <div>
+                    <p className="font-semibold">
+                      Past midnight · Continue yesterday&apos;s session
+                    </p>
+                    <p className="mt-0.5 text-indigo-800 dark:text-indigo-300">
+                      {allYesterdayTicked || allTodayTicked
+                        ? 'All tasks are ticked for that day — you can still switch to Yesterday and continue timing any task.'
+                        : 'Working past 12:00 AM? Open Yesterday to continue running your timer on yesterday’s tasks.'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setDashboardDateKey(yesterdayKey)}
+                    className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-700"
+                  >
+                    Continue Yesterday
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMidnightNoticeDismissed(true)}
+                    aria-label="Dismiss post-midnight suggestion"
+                    className="rounded-lg p-1 text-indigo-500 hover:bg-indigo-100 hover:text-indigo-900 dark:hover:bg-indigo-900/50 dark:hover:text-indigo-200"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </motion.div>
+            )}
+        </AnimatePresence>
+
+        {/* Carried-Over Past Day Tasks Banner (Live Today Only) */}
+        <AnimatePresence>
+          {!isChecklistPastDay && overduePastTasks.length > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100"
+            >
+              <div className="flex items-start gap-2.5">
+                <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                <div>
+                  <p className="font-semibold">
+                    {overduePastTasks.length}{' '}
+                    {overduePastTasks.length === 1 ? 'task' : 'tasks'} carried over from previous days
+                  </p>
+                  <p className="mt-0.5 text-amber-800 dark:text-amber-300">
+                    Remove old day tasks quickly or move them into today&apos;s list.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleMoveOverdueToToday}
+                  className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200"
+                >
+                  Move to Today
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearOverdueOneOffs}
+                  className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-red-700"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Remove Past Tasks</span>
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Dynamic High-Priority Client Work Adjustment Banner */}
+        <AnimatePresence>
+          {primaryClientTask && adjustableLowerTasks.length > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/80 px-4 py-3 text-xs text-sky-950 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-100"
+            >
+              <div className="flex items-start gap-2.5">
+                <Briefcase className="mt-0.5 h-4 w-4 shrink-0 text-[#0E4E7B]" aria-hidden="true" />
+                <div>
+                  <p className="font-semibold">
+                    High-priority client work active:{' '}
+                    <span className={state.settings.privacyBlur ? 'blur-[5px] select-none' : ''}>
+                      &ldquo;{primaryClientTask.title}&rdquo;
+                    </span>
+                  </p>
+                  <p className="mt-0.5 text-sky-800 dark:text-sky-300">
+                    {adjustableLowerTasks.length} lower/medium priority{' '}
+                    {adjustableLowerTasks.length === 1 ? 'task' : 'tasks'} can be adjusted without affecting your completion rate.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  excuseLowerTasksForClientWork(primaryClientTask.id, primaryClientTask.title)
+                }
+                className="rounded-lg bg-[#0E4E7B] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#135D90] whitespace-nowrap shrink-0"
+              >
+                Adjust Lower Tasks
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Inline Quick Add Bar */}
+        <form
+          onSubmit={handleQuickAddSubmit}
+          className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
+        >
+          <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center">
+            <input
+              type="text"
+              value={quickTitle}
+              onChange={(e) => setQuickTitle(e.target.value)}
+              placeholder={
+                isChecklistPastDay
+                  ? `Add an activity to ${formatReadableDate(targetChecklistDate, todayKey)}...`
+                  : 'Add a task, daily routine, or client work item...'
+              }
+              aria-label="Quick add task title"
+              className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0E4E7B] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            />
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setQuickType('one-off')}
+                  className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                    quickType === 'one-off'
+                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+                  }`}
+                >
+                  One-Time
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuickType('recurring')}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                    quickType === 'recurring'
+                      ? 'bg-white text-[#0E4E7B] shadow-xs dark:bg-slate-900 dark:text-sky-400'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+                  }`}
+                >
+                  <Repeat className="h-3 w-3" aria-hidden="true" />
+                  <span>Daily</span>
+                </button>
+              </div>
+
+              <select
+                aria-label="Category"
+                value={quickCategory}
+                onChange={(e) => setQuickCategory(e.target.value as TaskCategory)}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              >
+                <option value="general">General</option>
+                <option value="client">Client Work</option>
+              </select>
+
+              <select
+                aria-label="Priority"
+                value={quickPriority}
+                onChange={(e) => setQuickPriority(e.target.value as Priority)}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              >
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </select>
+
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1 rounded-lg bg-[#0E4E7B] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#135D90] active:scale-[0.98] whitespace-nowrap shrink-0"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Add Task</span>
+              </button>
+            </div>
+          </div>
+        </form>
+
+        {/* Clean Single-Row Filters & Sort Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
           <div
             role="group"
             aria-label="Filter by status"
@@ -2403,7 +2557,7 @@ export default function App() {
                 { id: 'completed', label: 'Done' },
                 { id: 'alternative', label: 'Alternative' },
                 { id: 'skipped', label: 'Justified' },
-                { id: 'client_deferred', label: 'Client-Adjusted' },
+                { id: 'client_deferred', label: 'Adjusted' },
               ] as { id: StatusFilter; label: string }[]
             ).map((tab) => (
               <button
@@ -2421,52 +2575,34 @@ export default function App() {
             ))}
           </div>
 
-          <div
-            role="group"
-            aria-label="Filter by type"
-            className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
-          >
-            {(
-              [
-                { id: 'all', label: 'All Types' },
-                { id: 'recurring', label: 'Daily Routine' },
-                { id: 'one-off', label: 'One-Time' },
-                { id: 'client', label: 'Client Work' },
-              ] as { id: TypeFilter; label: string }[]
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setTypeFilter(tab.id)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  typeFilter === tab.id
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
+          <div className="flex flex-wrap flex-1 items-center justify-end gap-2 min-w-[240px]">
+            <div className="relative min-w-[150px] flex-1 max-w-[240px]">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search tasks..."
+                aria-label="Search tasks"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0E4E7B] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-2.5 dark:border-slate-800">
-          <div className="relative min-w-[180px] flex-1">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search tasks..."
-              aria-label="Search tasks"
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0D8EFF] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-            />
-          </div>
+            <select
+              aria-label="Filter by type"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value as TypeFilter)}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+            >
+              <option value="all">All Types</option>
+              <option value="recurring">Daily Routine</option>
+              <option value="one-off">One-Time</option>
+              <option value="client">Client Work</option>
+            </select>
 
-          <div className="flex items-center gap-2">
             <select
               aria-label="Filter by priority"
               value={priorityFilter}
@@ -2474,9 +2610,9 @@ export default function App() {
               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
             >
               <option value="all">All Priorities</option>
-              <option value="high">High Priority</option>
-              <option value="medium">Medium Priority</option>
-              <option value="low">Low Priority</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
             </select>
 
             <select
@@ -2491,7 +2627,6 @@ export default function App() {
             </select>
           </div>
         </div>
-      </div>
 
       {/* Checklist Rows */}
       {filteredTasks.length === 0 ? (
@@ -2539,7 +2674,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleLoadRoutinesIntoPastDay(targetChecklistDate)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D8EFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0A7AE0]"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0E4E7B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#135D90]"
                 >
                   <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Load Daily Routines for This Day</span>
@@ -2550,7 +2685,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setIsNewTaskModalOpen(true)}
-              className="mt-4 rounded-lg bg-[#0D8EFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0A7AE0]"
+              className="mt-4 rounded-lg bg-[#0E4E7B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#135D90]"
             >
               Create First Task
             </button>
@@ -2565,7 +2700,10 @@ export default function App() {
                 task={task}
                 privacyBlur={state.settings.privacyBlur}
                 isPastDay={isChecklistPastDay}
-                isTimerRunning={!isChecklistPastDay && state.activeTaskTimer?.taskId === task.id}
+                isTimerRunning={
+                  state.activeTaskTimer?.taskId === task.id &&
+                  activeTimerDateKey === targetChecklistDate
+                }
                 activeClientTasks={activeHighClientTasks}
                 minJustificationLength={state.settings.minJustificationLength}
                 onToggleComplete={handleToggleComplete}
@@ -2584,6 +2722,9 @@ export default function App() {
                   handleDeleteTaskComment(t.id, t.type, commentId)
                 }
                 onRestoreActive={handleRestoreActive}
+                onSetPerformanceRating={(t, rating) =>
+                  handleSetTaskPerformance(t, rating, targetChecklistDate)
+                }
                 onUpdateTask={handleUpdateTask}
                 onHideRecurringForToday={handleHideRecurringForToday}
                 onDeleteTask={handleDeleteTask}
@@ -2615,8 +2756,10 @@ export default function App() {
     );
   }
 
+  const showRightSummaryRail = activeTab === 'dashboard' || activeTab === 'tasks';
+
   return (
-    <div className="flex min-h-screen bg-[#F4F7FB] text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
+    <div className="flex min-h-screen bg-[#F7F9FC] text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -2630,9 +2773,10 @@ export default function App() {
           activeTab={activeTab}
           todayKey={todayKey}
           theme={state.settings.theme}
-          focusSeconds={todayFocusSeconds}
+          focusSeconds={topBarFocusSeconds}
           timerRunning={anyTimerRunning}
           activeTaskTitle={activeTimerTask?.title}
+          activeTaskDateLabel={activeTimerTaskDateLabel}
           privacyBlur={state.settings.privacyBlur}
           hasPasscode={hasPasscode}
           onTogglePrivacyBlur={() =>
@@ -2655,6 +2799,10 @@ export default function App() {
           }}
           onResetTimer={() => {
             setGeneralTimerRunning(false);
+            if (isPastDayTimerRunning && activeTimerTask) {
+              handleResetTaskTimer(activeTimerTask, activeTimerDateKey);
+              return;
+            }
             setState((prev) => ({
               ...prev,
               activeTaskTimer: null,
@@ -2664,157 +2812,188 @@ export default function App() {
           onAdjustFocusTime={handleAdjustFocusTime}
           onSetFocusTime={handleSetFocusTime}
           onToggleTheme={() => toggleTheme()}
-          onExportJson={handleQuickExport}
-          onResetRecurring={() => setConfirmResetRecurringOpen(true)}
-          hasRecurring={state.recurringTasks.length > 0}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          {activeTab === 'dashboard' && (
-            <DashboardOverview
+        <div className="flex flex-1 flex-col lg:flex-row">
+          <main
+            className={`min-w-0 flex-1 px-4 py-5 sm:px-6 lg:px-7 ${
+              showRightSummaryRail ? '' : 'mx-auto w-full max-w-7xl'
+            }`}
+          >
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            >
+              {activeTab === 'dashboard' && (
+                <DashboardOverview
+                  todayKey={todayKey}
+                  selectedDateKey={dashboardDateKey}
+                  tasks={dashboardTasks}
+                  historyByDate={state.historyByDate}
+                  streak={streak}
+                  selectedDayFocusSeconds={dashboardFocusSeconds}
+                  activeTimerTaskTitle={
+                    activeTimerTask && activeTimerDateKey === dashboardDateKey
+                      ? activeTimerTask.title
+                      : undefined
+                  }
+                  privacyBlur={state.settings.privacyBlur}
+                  assumeZeroForUntrackedTasks={state.settings.assumeZeroForUntrackedTasks}
+                  onToggleAssumeZero={(next) =>
+                    setState((prev) => ({
+                      ...prev,
+                      settings: {
+                        ...prev.settings,
+                        assumeZeroForUntrackedTasks: next,
+                      },
+                    }))
+                  }
+                  onSelectDateKey={(nextDateKey) => setDashboardDateKey(nextDateKey)}
+                  onOpenTasksTab={() => setActiveTab('tasks')}
+                />
+              )}
+
+              {activeTab === 'tasks' && renderChecklistWorkspace()}
+
+              {activeTab === 'weekly' && (
+                <WeeklyGoalsView
+                  currentWeekStart={currentWeekStart}
+                  goals={state.weeklyGoals}
+                  privacyBlur={state.settings.privacyBlur}
+                  minJustificationLength={state.settings.minJustificationLength}
+                  onAddGoal={handleAddWeeklyGoal}
+                  onUpdateProgress={handleUpdateWeeklyProgress}
+                  onMarkAchieved={handleMarkWeeklyAchieved}
+                  onMarkAlternative={handleMarkWeeklyAlternative}
+                  onMarkMissedWithJustification={handleMarkWeeklyMissed}
+                  onAddGoalComment={handleAddGoalComment}
+                  onEditGoalComment={handleEditGoalComment}
+                  onDeleteGoalComment={handleDeleteGoalComment}
+                  onReopenGoal={handleReopenWeeklyGoal}
+                  onEditGoal={handleEditWeeklyGoal}
+                  onDeleteGoal={handleDeleteWeeklyGoal}
+                  onCarryToCurrentWeek={handleCarryGoalToCurrentWeek}
+                />
+              )}
+
+              {activeTab === 'schedule' && (
+                <DayOverridesView
+                  todayKey={todayKey}
+                  recurringTasks={state.recurringTasks}
+                  oneOffTasks={state.oneOffTasks}
+                  overridesByDate={state.recurringOverridesByDate}
+                  privacyBlur={state.settings.privacyBlur}
+                  onAddScheduledOneOff={(payload) =>
+                    handleAddTask({ ...payload, type: 'one-off' })
+                  }
+                  onSetRecurringDayOverride={handleSetRecurringDayOverride}
+                  onDeleteOneOff={(taskId) => {
+                    updateStateWithSnapshot((prev) => ({
+                      ...prev,
+                      oneOffTasks: prev.oneOffTasks.filter((t) => t.id !== taskId),
+                    }));
+                    showToast('Scheduled task deleted.');
+                  }}
+                  onAddOneOffComment={(taskId, text) =>
+                    handleAddTaskComment(taskId, 'one-off', text)
+                  }
+                  onEditOneOffComment={(taskId, commentId, text) =>
+                    handleEditTaskComment(taskId, 'one-off', commentId, text)
+                  }
+                  onDeleteOneOffComment={(taskId, commentId) =>
+                    handleDeleteTaskComment(taskId, 'one-off', commentId)
+                  }
+                  onDeleteDay={handleDeleteDay}
+                />
+              )}
+
+              {activeTab === 'history' && (
+                <HistoryAnalyticsView
+                  todayKey={todayKey}
+                  historyByDate={state.historyByDate}
+                  notesByDate={state.notesByDate}
+                  streak={streak}
+                  privacyBlur={state.settings.privacyBlur}
+                  onAddHistoryTaskComment={handleAddHistoryTaskComment}
+                  onEditHistoryTaskComment={handleEditHistoryTaskComment}
+                  onDeleteHistoryTaskComment={handleDeleteHistoryTaskComment}
+                  onDeleteDay={handleDeleteDay}
+                  onOpenDateInDashboard={(dateKey) => {
+                    setDashboardDateKey(dateKey);
+                    setActiveTab('tasks');
+                  }}
+                />
+              )}
+
+              {activeTab === 'notes' && (
+                <div className="mx-auto max-w-3xl space-y-5">
+                  <WaterTrackerCard
+                    todayKey={todayKey}
+                    waterEntry={state.waterByDate[todayKey]}
+                    onUpdateWater={handleUpdateWater}
+                  />
+                  <DailyNotesPanel
+                    todayKey={todayKey}
+                    notesByDate={state.notesByDate}
+                    privacyBlur={state.settings.privacyBlur}
+                    onUpdateNote={handleUpdateNote}
+                    onClearNote={handleClearNote}
+                  />
+                </div>
+              )}
+
+              {activeTab === 'backup' && (
+                <BackupSettingsView
+                  state={state}
+                  onToggleTheme={(theme) => toggleTheme(theme)}
+                  onUpdateSettings={(updates) =>
+                    setState((prev) => ({
+                      ...prev,
+                      settings: { ...prev.settings, ...updates },
+                    }))
+                  }
+                  onResetTodayRecurring={handleResetTodayRecurring}
+                  onArchiveCompletedOneOffs={handleArchiveCompletedOneOffs}
+                  onImportState={(imported) => {
+                    const { state: rolled } = applyDateRollover(imported);
+                    setState(rolled);
+                    setDashboardDateKey(rolled.lastActiveDate);
+                    showToast('Backup data restored.');
+                  }}
+                  onResetAllData={() => {
+                    setGeneralTimerRunning(false);
+                    const empty = createEmptyState(state.settings.theme);
+                    setState(empty);
+                    setDashboardDateKey(empty.lastActiveDate);
+                    showToast('All local data cleared.');
+                  }}
+                />
+              )}
+            </motion.div>
+          </main>
+
+          {showRightSummaryRail && (
+            <DaySummaryRail
               todayKey={todayKey}
               selectedDateKey={dashboardDateKey}
               tasks={dashboardTasks}
-              historyByDate={state.historyByDate}
-              streak={streak}
-              selectedDayFocusSeconds={dashboardFocusSeconds}
-              activeTimerTaskTitle={
-                isEditingPastDashboard ? undefined : activeTimerTask?.title
+              totalFocusSeconds={dashboardFocusSeconds}
+              activeTimerTaskId={
+                activeTimerTask && activeTimerDateKey === dashboardDateKey
+                  ? activeTimerTask.id
+                  : undefined
               }
               privacyBlur={state.settings.privacyBlur}
-              assumeZeroForUntrackedTasks={state.settings.assumeZeroForUntrackedTasks}
-              onToggleAssumeZero={(next) =>
-                setState((prev) => ({
-                  ...prev,
-                  settings: {
-                    ...prev.settings,
-                    assumeZeroForUntrackedTasks: next,
-                  },
-                }))
+              onSetTaskPerformance={(t, rating) =>
+                handleSetTaskPerformance(t, rating, dashboardDateKey)
               }
-              onSelectDateKey={(nextDateKey) => setDashboardDateKey(nextDateKey)}
               onOpenTasksTab={() => setActiveTab('tasks')}
             />
           )}
-
-          {activeTab === 'tasks' && renderChecklistWorkspace()}
-
-          {activeTab === 'weekly' && (
-            <WeeklyGoalsView
-              currentWeekStart={currentWeekStart}
-              goals={state.weeklyGoals}
-              privacyBlur={state.settings.privacyBlur}
-              minJustificationLength={state.settings.minJustificationLength}
-              onAddGoal={handleAddWeeklyGoal}
-              onUpdateProgress={handleUpdateWeeklyProgress}
-              onMarkAchieved={handleMarkWeeklyAchieved}
-              onMarkAlternative={handleMarkWeeklyAlternative}
-              onMarkMissedWithJustification={handleMarkWeeklyMissed}
-              onAddGoalComment={handleAddGoalComment}
-              onEditGoalComment={handleEditGoalComment}
-              onDeleteGoalComment={handleDeleteGoalComment}
-              onReopenGoal={handleReopenWeeklyGoal}
-              onEditGoal={handleEditWeeklyGoal}
-              onDeleteGoal={handleDeleteWeeklyGoal}
-              onCarryToCurrentWeek={handleCarryGoalToCurrentWeek}
-            />
-          )}
-
-          {activeTab === 'schedule' && (
-            <DayOverridesView
-              todayKey={todayKey}
-              recurringTasks={state.recurringTasks}
-              oneOffTasks={state.oneOffTasks}
-              overridesByDate={state.recurringOverridesByDate}
-              privacyBlur={state.settings.privacyBlur}
-              onAddScheduledOneOff={(payload) =>
-                handleAddTask({ ...payload, type: 'one-off' })
-              }
-              onSetRecurringDayOverride={handleSetRecurringDayOverride}
-              onDeleteOneOff={(taskId) => {
-                updateStateWithSnapshot((prev) => ({
-                  ...prev,
-                  oneOffTasks: prev.oneOffTasks.filter((t) => t.id !== taskId),
-                }));
-                showToast('Scheduled task deleted.');
-              }}
-              onAddOneOffComment={(taskId, text) =>
-                handleAddTaskComment(taskId, 'one-off', text)
-              }
-              onEditOneOffComment={(taskId, commentId, text) =>
-                handleEditTaskComment(taskId, 'one-off', commentId, text)
-              }
-              onDeleteOneOffComment={(taskId, commentId) =>
-                handleDeleteTaskComment(taskId, 'one-off', commentId)
-              }
-              onDeleteDay={handleDeleteDay}
-            />
-          )}
-
-          {activeTab === 'history' && (
-            <HistoryAnalyticsView
-              todayKey={todayKey}
-              historyByDate={state.historyByDate}
-              notesByDate={state.notesByDate}
-              streak={streak}
-              privacyBlur={state.settings.privacyBlur}
-              onAddHistoryTaskComment={handleAddHistoryTaskComment}
-              onEditHistoryTaskComment={handleEditHistoryTaskComment}
-              onDeleteHistoryTaskComment={handleDeleteHistoryTaskComment}
-              onDeleteDay={handleDeleteDay}
-              onOpenDateInDashboard={(dateKey) => {
-                setDashboardDateKey(dateKey);
-                setActiveTab('tasks');
-              }}
-            />
-          )}
-
-          {activeTab === 'notes' && (
-            <div className="mx-auto max-w-3xl space-y-5">
-              <WaterTrackerCard
-                todayKey={todayKey}
-                waterEntry={state.waterByDate[todayKey]}
-                onUpdateWater={handleUpdateWater}
-              />
-              <DailyNotesPanel
-                todayKey={todayKey}
-                notesByDate={state.notesByDate}
-                privacyBlur={state.settings.privacyBlur}
-                onUpdateNote={handleUpdateNote}
-                onClearNote={handleClearNote}
-              />
-            </div>
-          )}
-
-          {activeTab === 'backup' && (
-            <BackupSettingsView
-              state={state}
-              onToggleTheme={(theme) => toggleTheme(theme)}
-              onUpdateSettings={(updates) =>
-                setState((prev) => ({
-                  ...prev,
-                  settings: { ...prev.settings, ...updates },
-                }))
-              }
-              onResetTodayRecurring={handleResetTodayRecurring}
-              onArchiveCompletedOneOffs={handleArchiveCompletedOneOffs}
-              onImportState={(imported) => {
-                const { state: rolled } = applyDateRollover(imported);
-                setState(rolled);
-                setDashboardDateKey(rolled.lastActiveDate);
-                showToast('Backup data restored.');
-              }}
-              onResetAllData={() => {
-                setGeneralTimerRunning(false);
-                const empty = createEmptyState(state.settings.theme);
-                setState(empty);
-                setDashboardDateKey(empty.lastActiveDate);
-                showToast('All local data cleared.');
-              }}
-            />
-          )}
-        </main>
+        </div>
       </div>
 
       <TaskComposerModal
@@ -2822,19 +3001,6 @@ export default function App() {
         defaultDate={targetChecklistDate}
         onClose={() => setIsNewTaskModalOpen(false)}
         onSubmit={handleAddTask}
-      />
-
-      <ConfirmDialog
-        open={confirmResetRecurringOpen}
-        title="Reset today's recurring checklist?"
-        description="All recurring daily habits will be returned to active status for today."
-        confirmLabel="Reset Recurring Tasks"
-        variant="primary"
-        onConfirm={() => {
-          handleResetTodayRecurring();
-          setConfirmResetRecurringOpen(false);
-        }}
-        onCancel={() => setConfirmResetRecurringOpen(false)}
       />
 
       {/* Non-intrusive Toast */}

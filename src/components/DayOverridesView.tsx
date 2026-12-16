@@ -107,7 +107,7 @@ export function DayOverridesView({
             onClick={() => setSelectedDate(shiftDateKey(todayKey, -1))}
             className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
               selectedDate === shiftDateKey(todayKey, -1)
-                ? 'border-[#0D8EFF] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
+                ? 'border-[#0E4E7B] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
             }`}
           >
@@ -118,7 +118,7 @@ export function DayOverridesView({
             onClick={() => setSelectedDate(todayKey)}
             className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
               selectedDate === todayKey
-                ? 'border-[#0D8EFF] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
+                ? 'border-[#0E4E7B] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
             }`}
           >
@@ -129,7 +129,7 @@ export function DayOverridesView({
             onClick={() => setSelectedDate(shiftDateKey(todayKey, 1))}
             className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
               selectedDate === shiftDateKey(todayKey, 1)
-                ? 'border-[#0D8EFF] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
+                ? 'border-[#0E4E7B] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
             }`}
           >
@@ -158,7 +158,7 @@ export function DayOverridesView({
         {/* Left: Schedule One-Off Task for Selected Date */}
         <section className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-6 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
-            <CalendarDays className="h-4 w-4 text-[#0D8EFF]" aria-hidden="true" />
+            <CalendarDays className="h-4 w-4 text-[#0E4E7B]" aria-hidden="true" />
             <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
               Tasks Scheduled for {formatFullDate(selectedDate)}
             </h3>
@@ -170,7 +170,7 @@ export function DayOverridesView({
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
               placeholder={`Add a task specifically for ${selectedDate}...`}
-              className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0D8EFF] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0E4E7B] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -196,7 +196,7 @@ export function DayOverridesView({
               </div>
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D8EFF] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0A7AE0]"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0E4E7B] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#135D90]"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Schedule for Date</span>
@@ -239,7 +239,7 @@ export function DayOverridesView({
                         aria-label={`Comment on "${t.title}"`}
                         className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
                           commentTaskId === t.id || (t.comments?.length ?? 0) > 0
-                            ? 'bg-sky-50 text-[#0D8EFF] dark:bg-sky-950/50 dark:text-sky-300'
+                            ? 'bg-sky-50 text-[#0E4E7B] dark:bg-sky-950/50 dark:text-sky-300'
                             : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800'
                         }`}
                       >
@@ -277,7 +277,7 @@ export function DayOverridesView({
         {/* Right: Recurring Daily Routine Overrides for Selected Date */}
         <section className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-6 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
-            <Repeat className="h-4 w-4 text-[#0D8EFF]" aria-hidden="true" />
+            <Repeat className="h-4 w-4 text-[#0E4E7B]" aria-hidden="true" />
             <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
               Recurring Routine Overrides ({selectedDate})
             </h3>
@@ -322,7 +322,7 @@ export function DayOverridesView({
                           autoFocus
                           value={overrideTitle}
                           onChange={(e) => setOverrideTitle(e.target.value)}
-                          className="w-full rounded-lg border border-[#0D8EFF] bg-white px-3 py-1.5 text-sm dark:bg-slate-950"
+                          className="w-full rounded-lg border border-[#0E4E7B] bg-white px-3 py-1.5 text-sm dark:bg-slate-950"
                         />
                         <div className="flex items-center justify-between gap-2">
                           <select
@@ -344,7 +344,7 @@ export function DayOverridesView({
                             </button>
                             <button
                               type="submit"
-                              className="rounded bg-[#0D8EFF] px-3 py-1 text-xs font-semibold text-white"
+                              className="rounded bg-[#0E4E7B] px-3 py-1 text-xs font-semibold text-white"
                             >
                               Save for {selectedDate}
                             </button>

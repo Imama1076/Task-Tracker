@@ -18,6 +18,8 @@ export type TaskOutcomeStatus =
   | 'skipped'
   | 'client_deferred';
 
+export type TaskPerformanceRating = 'minimal' | 'basic' | 'good' | 'excellent';
+
 export type WeeklyGoalStatus = 'active' | 'achieved' | 'alternative' | 'missed';
 
 export type WorkspaceTab =
@@ -61,6 +63,7 @@ export interface RecurringTask {
   completedAt?: string;
   alternativeText?: string;
   justification?: string;
+  performanceRating?: TaskPerformanceRating;
   comments?: TaskComment[];
   deferredByTaskId?: string;
   updatedAt?: string;
@@ -93,6 +96,7 @@ export interface OneOffTask {
   completedAt?: string;
   alternativeText?: string;
   justification?: string;
+  performanceRating?: TaskPerformanceRating;
   comments?: TaskComment[];
   deferredByTaskId?: string;
   archived?: boolean;
@@ -129,6 +133,7 @@ export interface DailyWaterEntry {
 export interface ActiveTaskTimer {
   taskId: string;
   taskType: TaskType;
+  dateKey?: string;
   startedAtMs: number;
   lastCheckpointMs: number;
 }
@@ -145,6 +150,7 @@ export interface DailyHistoryTaskSnapshot {
   completedAt?: string;
   alternativeText?: string;
   justification?: string;
+  performanceRating?: TaskPerformanceRating;
   comments?: TaskComment[];
 }
 
@@ -203,6 +209,7 @@ export interface UnifiedTaskView {
   completedAt?: string;
   alternativeText?: string;
   justification?: string;
+  performanceRating?: TaskPerformanceRating;
   comments?: TaskComment[];
   deferredByTaskId?: string;
   hasTodayOverride?: boolean;
