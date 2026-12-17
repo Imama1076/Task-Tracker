@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Clock,
+  Coffee,
   Eye,
   EyeOff,
   Lock,
@@ -28,6 +29,19 @@ interface TopBarProps {
   activeTaskDateLabel?: string;
   privacyBlur: boolean;
   hasPasscode: boolean;
+  breakEnabled: boolean;
+  workIntervalMinutes: number;
+  breakDurationMinutes: number;
+  autoResumeAfterBreak: boolean;
+  cycleFocusSeconds: number;
+  isBreakActive: boolean;
+  onUpdateBreakSettings: (updates: {
+    breakEnabled?: boolean;
+    workIntervalMinutes?: number;
+    breakDurationMinutes?: number;
+    autoResumeAfterBreak?: boolean;
+  }) => void;
+  onStartBreakNow: () => void;
   onTogglePrivacyBlur: () => void;
   onLockWorkspace: () => void;
   onToggleTimer: () => void;
@@ -48,6 +62,13 @@ const TAB_TITLES: Record<WorkspaceTab, string> = {
   backup: 'Backup & Settings',
 };
 
+function formatCountdownShort(totalSeconds: number): string {
+  const clamped = Math.max(0, totalSeconds);
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
 export function TopBar({
   activeTab,
   todayKey,
@@ -58,6 +79,14 @@ export function TopBar({
   activeTaskDateLabel,
   privacyBlur,
   hasPasscode,
+  breakEnabled,
+  workIntervalMinutes,
+  breakDurationMinutes,
+  autoResumeAfterBreak,
+  cycleFocusSeconds,
+  isBreakActive,
+  onUpdateBreakSettings,
+  onStartBreakNow,
   onTogglePrivacyBlur,
   onLockWorkspace,
   onToggleTimer,
@@ -67,20 +96,20 @@ export function TopBar({
   onToggleTheme,
   onOpenMobileMenu,
 }: TopBarProps) {
-  const [timerEditorOpen, setTimerEditorOpen] = useState(false);
+  const [popoverMode, setPopoverMode] = useState<'none' | 'time' | 'break'>('none');
   const [hoursInput, setHoursInput] = useState('');
   const [minutesInput, setMinutesInput] = useState('');
   const editorRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!timerEditorOpen) return;
+    if (popoverMode === 'none') return;
     const handleOutside = (e: MouseEvent) => {
       if (editorRef.current && !editorRef.current.contains(e.target as Node)) {
-        setTimerEditorOpen(false);
+        setPopoverMode('none');
       }
     };
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setTimerEditorOpen(false);
+      if (e.key === 'Escape') setPopoverMode('none');
     };
     window.addEventListener('mousedown', handleOutside);
     window.addEventListener('keydown', handleKey);
@@ -88,7 +117,7 @@ export function TopBar({
       window.removeEventListener('mousedown', handleOutside);
       window.removeEventListener('keydown', handleKey);
     };
-  }, [timerEditorOpen]);
+  }, [popoverMode]);
 
   const handleAddCustom = (e: FormEvent) => {
     e.preventDefault();
@@ -99,7 +128,7 @@ export function TopBar({
     onAdjustFocusTime(delta);
     setHoursInput('');
     setMinutesInput('');
-    setTimerEditorOpen(false);
+    setPopoverMode('none');
   };
 
   const handleSetCustom = () => {
@@ -110,8 +139,11 @@ export function TopBar({
     onSetFocusTime(total);
     setHoursInput('');
     setMinutesInput('');
-    setTimerEditorOpen(false);
+    setPopoverMode('none');
   };
+
+  const workIntervalSeconds = Math.max(60, workIntervalMinutes * 60);
+  const secondsUntilBreak = Math.max(0, workIntervalSeconds - cycleFocusSeconds);
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-950/95">
@@ -199,17 +231,43 @@ export function TopBar({
 
               <button
                 type="button"
-                onClick={() => setTimerEditorOpen((v) => !v)}
+                onClick={() => setPopoverMode((m) => (m === 'time' ? 'none' : 'time'))}
                 aria-label="Add or edit timer time"
-                aria-expanded={timerEditorOpen}
+                aria-expanded={popoverMode === 'time'}
                 title="Add or set timing"
                 className={`rounded-md p-1 transition-colors ${
-                  timerEditorOpen
+                  popoverMode === 'time'
                     ? 'bg-[#0E4E7B] text-white'
                     : 'text-slate-500 hover:bg-slate-200/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white'
                 }`}
               >
                 <Plus className="h-3 w-3" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPopoverMode((m) => (m === 'break' ? 'none' : 'break'))}
+                aria-label="Adjustable break schedule"
+                aria-expanded={popoverMode === 'break'}
+                title={
+                  breakEnabled
+                    ? `Break every ${workIntervalMinutes}m for ${breakDurationMinutes}m`
+                    : 'Breaks off — click to enable adjustable breaks'
+                }
+                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                  popoverMode === 'break'
+                    ? 'bg-[#0E4E7B] text-white'
+                    : breakEnabled
+                    ? 'text-amber-700 hover:bg-amber-100/70 dark:text-amber-300 dark:hover:bg-amber-950/50'
+                    : 'text-slate-400 hover:bg-slate-200/80 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200'
+                }`}
+              >
+                <Coffee className="h-3 w-3" aria-hidden="true" />
+                {breakEnabled && !isBreakActive && (timerRunning || cycleFocusSeconds > 0) && (
+                  <span className="font-mono tabular-nums">
+                    {formatCountdownShort(secondsUntilBreak)}
+                  </span>
+                )}
               </button>
 
               {focusSeconds > 0 && (
@@ -225,7 +283,7 @@ export function TopBar({
               )}
             </div>
 
-            {timerEditorOpen && (
+            {popoverMode === 'time' && (
               <div className="absolute right-0 top-full z-40 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
@@ -242,7 +300,7 @@ export function TopBar({
                   </p>
                   <button
                     type="button"
-                    onClick={() => setTimerEditorOpen(false)}
+                    onClick={() => setPopoverMode('none')}
                     aria-label="Close timer editor"
                     className="rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
                   >
@@ -262,7 +320,7 @@ export function TopBar({
                       type="button"
                       onClick={() => {
                         onAdjustFocusTime(preset.sec);
-                        setTimerEditorOpen(false);
+                        setPopoverMode('none');
                       }}
                       className="rounded-md border border-slate-200 bg-slate-50 py-1 font-mono text-xs font-medium text-slate-700 hover:border-[#0E4E7B] hover:text-[#0E4E7B] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                     >
@@ -320,6 +378,171 @@ export function TopBar({
                     </button>
                   </div>
                 </form>
+              </div>
+            )}
+
+            {popoverMode === 'break' && (
+              <div className="absolute right-0 top-full z-40 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-4 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Coffee className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                    <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                      Adjustable Break Schedule
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPopoverMode('none')}
+                    aria-label="Close break settings"
+                    className="rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/60">
+                  <div>
+                    <p className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                      Auto-break after focus
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Pause timer &amp; start break automatically
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={breakEnabled}
+                    onClick={() => onUpdateBreakSettings({ breakEnabled: !breakEnabled })}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                      breakEnabled ? 'bg-[#0E4E7B]' : 'bg-slate-300 dark:bg-slate-700'
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                        breakEnabled ? 'translate-x-4' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="mt-3 space-y-3">
+                  {/* Work Interval */}
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="topbar-work-interval"
+                        className="text-xs font-medium text-slate-700 dark:text-slate-300"
+                      >
+                        Work before break (min)
+                      </label>
+                      <input
+                        id="topbar-work-interval"
+                        type="number"
+                        min={1}
+                        max={240}
+                        value={workIntervalMinutes}
+                        onChange={(e) => {
+                          const val = Math.max(1, Math.min(240, Math.round(Number(e.target.value) || 1)));
+                          onUpdateBreakSettings({ workIntervalMinutes: val });
+                        }}
+                        className="w-16 rounded-md border border-slate-300 bg-slate-50 px-2 py-1 text-center font-mono text-xs tabular-nums text-slate-900 focus:border-[#0E4E7B] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      />
+                    </div>
+                    <div className="mt-1.5 grid grid-cols-4 gap-1.5">
+                      {[15, 25, 45, 60].map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => onUpdateBreakSettings({ workIntervalMinutes: m })}
+                          className={`rounded-md border py-1 font-mono text-[11px] font-medium transition-colors ${
+                            workIntervalMinutes === m
+                              ? 'border-[#0E4E7B] bg-[#0E4E7B] text-white'
+                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#0E4E7B] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                          }`}
+                        >
+                          {m}m
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Break Duration */}
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="topbar-break-duration"
+                        className="text-xs font-medium text-slate-700 dark:text-slate-300"
+                      >
+                        Break length (min)
+                      </label>
+                      <input
+                        id="topbar-break-duration"
+                        type="number"
+                        min={1}
+                        max={120}
+                        value={breakDurationMinutes}
+                        onChange={(e) => {
+                          const val = Math.max(1, Math.min(120, Math.round(Number(e.target.value) || 1)));
+                          onUpdateBreakSettings({ breakDurationMinutes: val });
+                        }}
+                        className="w-16 rounded-md border border-slate-300 bg-slate-50 px-2 py-1 text-center font-mono text-xs tabular-nums text-slate-900 focus:border-[#0E4E7B] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      />
+                    </div>
+                    <div className="mt-1.5 grid grid-cols-4 gap-1.5">
+                      {[5, 10, 15, 20].map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => onUpdateBreakSettings({ breakDurationMinutes: m })}
+                          className={`rounded-md border py-1 font-mono text-[11px] font-medium transition-colors ${
+                            breakDurationMinutes === m
+                              ? 'border-[#0E4E7B] bg-[#0E4E7B] text-white'
+                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#0E4E7B] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                          }`}
+                        >
+                          {m}m
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Auto-resume switch */}
+                  <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                    <span className="text-xs text-slate-600 dark:text-slate-300">
+                      Auto-resume timer after break
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={autoResumeAfterBreak}
+                      onClick={() =>
+                        onUpdateBreakSettings({ autoResumeAfterBreak: !autoResumeAfterBreak })
+                      }
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                        autoResumeAfterBreak ? 'bg-[#0E4E7B]' : 'bg-slate-300 dark:bg-slate-700'
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                          autoResumeAfterBreak ? 'translate-x-4' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onStartBreakNow();
+                      setPopoverMode('none');
+                    }}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-3 py-2 text-xs font-bold text-[#06080D] transition-colors hover:bg-amber-400"
+                  >
+                    <Coffee className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Take {breakDurationMinutes}m Break Now</span>
+                  </button>
+                </div>
               </div>
             )}
           </div>

@@ -259,6 +259,10 @@ export function createEmptyState(theme: 'light' | 'dark' = getPreferredTheme()):
       assumeZeroForUntrackedTasks: true,
       minJustificationLength: 8,
       privacyBlur: false,
+      breakEnabled: true,
+      workIntervalMinutes: 25,
+      breakDurationMinutes: 5,
+      autoResumeAfterBreak: false,
     },
   };
 }
@@ -758,6 +762,21 @@ export function normalizeImportedState(raw: unknown): AppState {
           ? Math.round(obj.settings.minJustificationLength)
           : 8,
       privacyBlur: Boolean(obj.settings?.privacyBlur),
+      breakEnabled:
+        typeof obj.settings?.breakEnabled === 'boolean' ? obj.settings.breakEnabled : true,
+      workIntervalMinutes:
+        typeof obj.settings?.workIntervalMinutes === 'number' &&
+        Number.isFinite(obj.settings.workIntervalMinutes) &&
+        obj.settings.workIntervalMinutes >= 1
+          ? Math.min(240, Math.round(obj.settings.workIntervalMinutes))
+          : 25,
+      breakDurationMinutes:
+        typeof obj.settings?.breakDurationMinutes === 'number' &&
+        Number.isFinite(obj.settings.breakDurationMinutes) &&
+        obj.settings.breakDurationMinutes >= 1
+          ? Math.min(120, Math.round(obj.settings.breakDurationMinutes))
+          : 5,
+      autoResumeAfterBreak: Boolean(obj.settings?.autoResumeAfterBreak),
       passcodeHash:
         typeof obj.settings?.passcodeHash === 'string' && /^[a-f0-9]{64}$/.test(obj.settings.passcodeHash)
           ? obj.settings.passcodeHash

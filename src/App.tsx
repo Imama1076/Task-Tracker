@@ -15,6 +15,11 @@ import {
   X,
 } from 'lucide-react';
 import { BackupSettingsView } from './components/BackupSettingsView';
+import {
+  ActiveBreakSession,
+  BreakTimerBanner,
+  playBreakChime,
+} from './components/BreakTimerBanner';
 import { DailyNotesPanel } from './components/DailyNotesPanel';
 import { DashboardOverview } from './components/DashboardOverview';
 import { DayOverridesView } from './components/DayOverridesView';
@@ -95,6 +100,10 @@ export default function App() {
   // General TopBar timer if no specific task timer is selected
   const [generalTimerRunning, setGeneralTimerRunning] = useState(false);
 
+  // Adjustable work-to-break cycle & active break session
+  const [cycleFocusSeconds, setCycleFocusSeconds] = useState(0);
+  const [breakSession, setBreakSession] = useState<ActiveBreakSession | null>(null);
+
   // Quick-add inline bar state
   const [quickTitle, setQuickTitle] = useState('');
   const [quickType, setQuickType] = useState<TaskType>('one-off');
@@ -170,12 +179,13 @@ export default function App() {
     []
   );
 
-  // Per-task & general focus timer tick (updates every 1s in state, checkpoints every 15s + on 15m milestone + beforeunload)
+  // Per-task & general focus timer tick (updates every 1s in state, checkpoints every 15s + on beforeunload)
   useEffect(() => {
     const isTaskRunning = Boolean(state.activeTaskTimer);
     if (!isTaskRunning && !generalTimerRunning) return;
 
     const id = window.setInterval(() => {
+      setCycleFocusSeconds((c) => c + 1);
       setState((prev) => {
         const todayKey = prev.lastActiveDate;
         const nowMs = Date.now();
@@ -591,8 +601,120 @@ export default function App() {
     showToast(`Loaded daily routines into ${dateKey}.`);
   };
 
+  const startBreakSession = useCallback(
+    (source: 'auto' | 'manual' = 'manual') => {
+      const durationSec = Math.max(60, state.settings.breakDurationMinutes * 60);
+      const pausedTask = state.activeTaskTimer;
+      const wasGeneral = !pausedTask && generalTimerRunning;
+
+      setGeneralTimerRunning(false);
+      if (pausedTask) {
+        setState((prev) => ({ ...prev, activeTaskTimer: null }));
+      }
+      setCycleFocusSeconds(0);
+      setBreakSession({
+        totalSeconds: durationSec,
+        remainingSeconds: durationSec,
+        paused: false,
+        completed: false,
+        pausedTaskId: pausedTask?.taskId,
+        pausedTaskType: pausedTask?.taskType,
+        pausedTaskDateKey: pausedTask?.dateKey ?? todayKey,
+        pausedTaskTitle: activeTimerTask?.title,
+        wasGeneralTimer: wasGeneral,
+      });
+      playBreakChime('start');
+      showToast(
+        source === 'auto'
+          ? `Focus block complete — enjoy your ${state.settings.breakDurationMinutes}m break!`
+          : `Started a ${state.settings.breakDurationMinutes}m break.`
+      );
+    },
+    [
+      state.settings.breakDurationMinutes,
+      state.activeTaskTimer,
+      generalTimerRunning,
+      todayKey,
+      activeTimerTask?.title,
+      showToast,
+    ]
+  );
+
+  // Trigger scheduled break automatically when user-specified focus time elapses
+  useEffect(() => {
+    if (!state.settings.breakEnabled || breakSession) return;
+    if (!state.activeTaskTimer && !generalTimerRunning) return;
+    const limitSeconds = Math.max(60, state.settings.workIntervalMinutes * 60);
+    if (cycleFocusSeconds >= limitSeconds) {
+      startBreakSession('auto');
+    }
+  }, [
+    cycleFocusSeconds,
+    state.settings.breakEnabled,
+    state.settings.workIntervalMinutes,
+    breakSession,
+    state.activeTaskTimer,
+    generalTimerRunning,
+    startBreakSession,
+  ]);
+
+  const resumeWorkFromBreak = useCallback(
+    (session: ActiveBreakSession) => {
+      setBreakSession(null);
+      setCycleFocusSeconds(0);
+      if (session.pausedTaskId && session.pausedTaskType) {
+        const nowMs = Date.now();
+        setGeneralTimerRunning(false);
+        setState((prev) => ({
+          ...prev,
+          activeTaskTimer: {
+            taskId: session.pausedTaskId!,
+            taskType: session.pausedTaskType!,
+            dateKey: session.pausedTaskDateKey ?? prev.lastActiveDate,
+            startedAtMs: nowMs,
+            lastCheckpointMs: nowMs,
+          },
+        }));
+        showToast('Break finished — task timer resumed.');
+      } else if (session.wasGeneralTimer) {
+        setGeneralTimerRunning(true);
+        showToast('Break finished — focus timer resumed.');
+      } else {
+        showToast('Break finished — ready to focus.');
+      }
+    },
+    [showToast]
+  );
+
+  // Break countdown tick
+  useEffect(() => {
+    if (!breakSession || breakSession.paused || breakSession.completed) return;
+
+    const id = window.setInterval(() => {
+      setBreakSession((prev) => {
+        if (!prev || prev.paused || prev.completed) return prev;
+        if (prev.remainingSeconds <= 1) {
+          playBreakChime('end');
+          return { ...prev, remainingSeconds: 0, completed: true };
+        }
+        return { ...prev, remainingSeconds: prev.remainingSeconds - 1 };
+      });
+    }, 1000);
+
+    return () => window.clearInterval(id);
+  }, [breakSession]);
+
+  // Handle auto-resume when break finishes
+  useEffect(() => {
+    if (!breakSession?.completed) return;
+    if (state.settings.autoResumeAfterBreak) {
+      resumeWorkFromBreak(breakSession);
+    }
+  }, [breakSession, state.settings.autoResumeAfterBreak, resumeWorkFromBreak]);
+
   // Per-Task Timer Controls
   const handleToggleTaskTimer = (task: UnifiedTaskView) => {
+    setBreakSession(null);
     setGeneralTimerRunning(false);
     setState((prev) => {
       const currentTimerDate = prev.activeTaskTimer?.dateKey ?? prev.lastActiveDate;
@@ -2779,6 +2901,19 @@ export default function App() {
           activeTaskDateLabel={activeTimerTaskDateLabel}
           privacyBlur={state.settings.privacyBlur}
           hasPasscode={hasPasscode}
+          breakEnabled={state.settings.breakEnabled}
+          workIntervalMinutes={state.settings.workIntervalMinutes}
+          breakDurationMinutes={state.settings.breakDurationMinutes}
+          autoResumeAfterBreak={state.settings.autoResumeAfterBreak}
+          cycleFocusSeconds={cycleFocusSeconds}
+          isBreakActive={Boolean(breakSession)}
+          onUpdateBreakSettings={(updates) =>
+            setState((prev) => ({
+              ...prev,
+              settings: { ...prev.settings, ...updates },
+            }))
+          }
+          onStartBreakNow={() => startBreakSession('manual')}
           onTogglePrivacyBlur={() =>
             setState((prev) => ({
               ...prev,
@@ -2787,10 +2922,12 @@ export default function App() {
           }
           onLockWorkspace={() => {
             setGeneralTimerRunning(false);
+            setBreakSession(null);
             setState((prev) => ({ ...prev, activeTaskTimer: null }));
             setIsLocked(true);
           }}
           onToggleTimer={() => {
+            setBreakSession(null);
             if (state.activeTaskTimer) {
               setState((prev) => ({ ...prev, activeTaskTimer: null }));
             } else {
@@ -2799,6 +2936,7 @@ export default function App() {
           }}
           onResetTimer={() => {
             setGeneralTimerRunning(false);
+            setCycleFocusSeconds(0);
             if (isPastDayTimerRunning && activeTimerTask) {
               handleResetTaskTimer(activeTimerTask, activeTimerDateKey);
               return;
@@ -2814,6 +2952,36 @@ export default function App() {
           onToggleTheme={() => toggleTheme()}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
+
+        <AnimatePresence>
+          {breakSession && (
+            <BreakTimerBanner
+              session={breakSession}
+              privacyBlur={state.settings.privacyBlur}
+              onAdjustBreakSeconds={(delta) =>
+                setBreakSession((prev) => {
+                  if (!prev) return prev;
+                  const nextRem = Math.max(60, Math.min(7200, prev.remainingSeconds + delta));
+                  const nextTotal = Math.max(prev.totalSeconds, nextRem);
+                  return {
+                    ...prev,
+                    remainingSeconds: nextRem,
+                    totalSeconds: nextTotal,
+                    completed: false,
+                  };
+                })
+              }
+              onTogglePauseBreak={() =>
+                setBreakSession((prev) => (prev ? { ...prev, paused: !prev.paused } : prev))
+              }
+              onResumeWork={() => resumeWorkFromBreak(breakSession)}
+              onDismissBreak={() => {
+                setBreakSession(null);
+                setCycleFocusSeconds(0);
+              }}
+            />
+          )}
+        </AnimatePresence>
 
         <div className="flex flex-1 flex-col lg:flex-row">
           <main

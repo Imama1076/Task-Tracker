@@ -175,6 +175,10 @@ export interface AppSettings {
   assumeZeroForUntrackedTasks: boolean;
   minJustificationLength: number;
   privacyBlur: boolean;
+  breakEnabled: boolean;
+  workIntervalMinutes: number;
+  breakDurationMinutes: number;
+  autoResumeAfterBreak: boolean;
   passcodeHash?: string;
   passcodeSalt?: string;
 }

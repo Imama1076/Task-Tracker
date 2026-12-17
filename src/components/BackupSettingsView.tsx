@@ -1,6 +1,7 @@
 import { ChangeEvent, FormEvent, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  Coffee,
   Download,
   Lock,
   Moon,
@@ -321,6 +322,119 @@ export function BackupSettingsView({
               <option value={15}>15 chars</option>
               <option value={25}>25 chars</option>
             </select>
+          </div>
+
+          {/* Adjustable Focus & Break Timer */}
+          <div className="space-y-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                <Coffee className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                <div>
+                  <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                    Adjustable Scheduled Breaks
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Automatically pause your active timer for a break after a set focus block.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={state.settings.breakEnabled}
+                onClick={() =>
+                  onUpdateSettings({ breakEnabled: !state.settings.breakEnabled })
+                }
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                  state.settings.breakEnabled
+                    ? 'bg-[#0E4E7B]'
+                    : 'bg-slate-300 dark:bg-slate-700'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                    state.settings.breakEnabled ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {state.settings.breakEnabled && (
+              <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-100 bg-slate-50/80 p-3 sm:grid-cols-3 dark:border-slate-800 dark:bg-slate-950/50">
+                <div>
+                  <label
+                    htmlFor="settings-work-interval"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                  >
+                    Work before break (min)
+                  </label>
+                  <input
+                    id="settings-work-interval"
+                    type="number"
+                    min={1}
+                    max={240}
+                    value={state.settings.workIntervalMinutes}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        workIntervalMinutes: Math.max(
+                          1,
+                          Math.min(240, Math.round(Number(e.target.value) || 1))
+                        ),
+                      })
+                    }
+                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums text-slate-900 focus:border-[#0E4E7B] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="settings-break-duration"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                  >
+                    Break length (min)
+                  </label>
+                  <input
+                    id="settings-break-duration"
+                    type="number"
+                    min={1}
+                    max={120}
+                    value={state.settings.breakDurationMinutes}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        breakDurationMinutes: Math.max(
+                          1,
+                          Math.min(120, Math.round(Number(e.target.value) || 1))
+                        ),
+                      })
+                    }
+                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums text-slate-900 focus:border-[#0E4E7B] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                </div>
+
+                <div className="flex flex-col justify-between">
+                  <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Auto-resume work
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={state.settings.autoResumeAfterBreak}
+                    onClick={() =>
+                      onUpdateSettings({
+                        autoResumeAfterBreak: !state.settings.autoResumeAfterBreak,
+                      })
+                    }
+                    className={`mt-1 inline-flex items-center justify-between rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                      state.settings.autoResumeAfterBreak
+                        ? 'border-[#0E4E7B] bg-[#0E4E7B] text-white'
+                        : 'border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                    }`}
+                  >
+                    <span>{state.settings.autoResumeAfterBreak ? 'Enabled' : 'Manual'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Device Passcode Lock */}
