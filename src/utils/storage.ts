@@ -270,7 +270,8 @@ export function createEmptyState(theme: 'light' | 'dark' = getPreferredTheme()):
 export function applyDateRollover(
   state: AppState,
   targetDateKey: string = getLocalDateKey(),
-  targetWeekKey: string = getWeekStartKey()
+  targetWeekKey: string = getWeekStartKey(),
+  options?: { preserveActiveTimer?: boolean }
 ): { state: AppState; rolledOverDay: boolean; rolledOverWeek: boolean } {
   let nextState = state;
   let rolledOverDay = false;
@@ -319,12 +320,20 @@ export function applyDateRollover(
       state.focusSecondsByDate[targetDateKey] ?? 0
     );
 
+    const preservedTimer =
+      options?.preserveActiveTimer && state.activeTaskTimer
+        ? {
+            ...state.activeTaskTimer,
+            dateKey: state.activeTaskTimer.dateKey ?? prevDate,
+          }
+        : null;
+
     nextState = {
       ...nextState,
       lastActiveDate: targetDateKey,
       recurringTasks: resetRecurring,
       oneOffTasks: updatedOneOffs,
-      activeTaskTimer: null,
+      activeTaskTimer: preservedTimer,
       historyByDate: {
         ...nextState.historyByDate,
         [prevDate]: prevSnapshot,

@@ -60,6 +60,7 @@ import {
   calculateStreak,
   createEmptyState,
   createId,
+  formatFocusDuration,
   formatShortHoursMinutes,
   getEffectiveRecurringTask,
   getPastDayBaseTasks,
@@ -342,7 +343,7 @@ export default function App() {
     };
   }, [applyFocusSecondsDelta]);
 
-  // Check every 30s for midnight local date rollover while open
+  // Check every 30s (and on tab return) for midnight local date rollover while keeping active timers alive
   useEffect(() => {
     const checkRollover = () => {
       setIsAfterMidnight(new Date().getHours() < 6);
@@ -352,16 +353,28 @@ export default function App() {
         if (prev.lastActiveDate === todayKey && prev.lastActiveWeek === weekKey) {
           return prev;
         }
-        const { state: rolled, rolledOverDay } = applyDateRollover(prev, todayKey, weekKey);
+        const { state: rolled, rolledOverDay } = applyDateRollover(prev, todayKey, weekKey, {
+          preserveActiveTimer: true,
+        });
         if (rolledOverDay) {
           setMidnightNoticeDismissed(false);
-          showToast('New day started — recurring tasks reset automatically.');
+          showToast(
+            rolled.activeTaskTimer
+              ? 'Midnight passed — your running timer continues on yesterday’s session.'
+              : 'New day started — recurring tasks reset automatically.'
+          );
         }
         return rolled;
       });
     };
     const id = window.setInterval(checkRollover, 30000);
-    return () => window.clearInterval(id);
+    document.addEventListener('visibilitychange', checkRollover);
+    window.addEventListener('focus', checkRollover);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', checkRollover);
+      window.removeEventListener('focus', checkRollover);
+    };
   }, [showToast]);
 
   const todayKey = state.lastActiveDate;
@@ -516,6 +529,44 @@ export default function App() {
           0
       )
     : todayFocusSeconds;
+
+  // Keep browser tab title informative while timer or break runs in the background
+  useEffect(() => {
+    if (breakSession) {
+      const remMins = Math.ceil(breakSession.remainingSeconds / 60);
+      const extraMins = Math.floor(breakSession.elapsedSinceBreakStarted / 60);
+      if (breakSession.completed) {
+        document.title =
+          extraMins >= 1
+            ? `☕ Break done (+${extraMins}m waiting) — TaskSession`
+            : '☕ Break done — TaskSession';
+      } else {
+        document.title = `☕ Break ${remMins}m left — TaskSession`;
+      }
+      return;
+    }
+
+    if (state.activeTaskTimer || generalTimerRunning) {
+      const displaySec = activeTimerTask
+        ? activeTimerTask.timeSpentSeconds
+        : topBarFocusSeconds;
+      const taskLabel =
+        activeTimerTask && !state.settings.privacyBlur
+          ? ` · ${activeTimerTask.title.slice(0, 28)}`
+          : '';
+      document.title = `⏱ ${formatFocusDuration(displaySec)}${taskLabel} — TaskSession`;
+      return;
+    }
+
+    document.title = 'TaskSession — Daily & Weekly Task Manager';
+  }, [
+    breakSession,
+    state.activeTaskTimer,
+    generalTimerRunning,
+    activeTimerTask,
+    topBarFocusSeconds,
+    state.settings.privacyBlur,
+  ]);
 
   const activeHighClientTasks = useMemo(
     () =>
