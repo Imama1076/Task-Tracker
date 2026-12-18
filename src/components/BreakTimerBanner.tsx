@@ -1,11 +1,14 @@
 import { motion } from 'motion/react';
 import { Coffee, Minus, Pause, Play, Plus, Sparkles, X } from 'lucide-react';
+import { formatShortHoursMinutes } from '../utils/storage';
 
 export interface ActiveBreakSession {
   totalSeconds: number;
   remainingSeconds: number;
   paused: boolean;
   completed: boolean;
+  workIntervalMinutes: number;
+  elapsedSinceBreakStarted: number;
   pausedTaskId?: string;
   pausedTaskType?: 'recurring' | 'one-off';
   pausedTaskDateKey?: string;
@@ -53,6 +56,7 @@ interface BreakTimerBannerProps {
   onAdjustBreakSeconds: (deltaSeconds: number) => void;
   onTogglePauseBreak: () => void;
   onResumeWork: () => void;
+  onCreditElapsedAndResume: () => void;
   onDismissBreak: () => void;
 }
 
@@ -69,6 +73,7 @@ export function BreakTimerBanner({
   onAdjustBreakSeconds,
   onTogglePauseBreak,
   onResumeWork,
+  onCreditElapsedAndResume,
   onDismissBreak,
 }: BreakTimerBannerProps) {
   const elapsed = Math.max(0, session.totalSeconds - session.remainingSeconds);
@@ -76,6 +81,10 @@ export function BreakTimerBanner({
     session.totalSeconds > 0
       ? Math.min(100, Math.round((elapsed / session.totalSeconds) * 100))
       : 100;
+
+  const canRecoverKeptWorking =
+    session.elapsedSinceBreakStarted >= 60 &&
+    Boolean(session.pausedTaskId || session.wasGeneralTimer);
 
   return (
     <motion.div
@@ -113,13 +122,21 @@ export function BreakTimerBanner({
             <p className="text-xs text-sky-100/90 truncate">
               {session.pausedTaskTitle ? (
                 <>
-                  Paused timer for{' '}
-                  <span className={privacyBlur ? 'blur-[4px] select-none font-medium' : 'font-medium text-white'}>
+                  Auto-paused{' '}
+                  <span
+                    className={
+                      privacyBlur ? 'blur-[4px] select-none font-medium' : 'font-medium text-white'
+                    }
+                  >
                     &ldquo;{session.pausedTaskTitle}&rdquo;
-                  </span>
+                  </span>{' '}
+                  after your {session.workIntervalMinutes}m focus block
+                  {session.elapsedSinceBreakStarted >= 60
+                    ? ` · ${formatShortHoursMinutes(session.elapsedSinceBreakStarted)} ago`
+                    : ''}
                 </>
               ) : session.wasGeneralTimer ? (
-                'Focus timer paused while you recharge.'
+                `Focus timer auto-paused after ${session.workIntervalMinutes}m.`
               ) : (
                 'Step away, stretch, and hydrate before your next block.'
               )}
@@ -177,6 +194,20 @@ export function BreakTimerBanner({
                 )}
               </button>
             </>
+          )}
+
+          {canRecoverKeptWorking && (
+            <button
+              type="button"
+              onClick={onCreditElapsedAndResume}
+              title="Add the elapsed time since break started if you kept working instead of taking a break"
+              className="inline-flex items-center gap-1 rounded-lg border border-white/30 bg-white/15 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/25"
+            >
+              <Plus className="h-3 w-3" aria-hidden="true" />
+              <span>
+                Add {formatShortHoursMinutes(session.elapsedSinceBreakStarted)} &amp; Resume
+              </span>
+            </button>
           )}
 
           <button

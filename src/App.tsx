@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Briefcase,
@@ -103,6 +103,9 @@ export default function App() {
   // Adjustable work-to-break cycle & active break session
   const [cycleFocusSeconds, setCycleFocusSeconds] = useState(0);
   const [breakSession, setBreakSession] = useState<ActiveBreakSession | null>(null);
+  const focusLastTickMsRef = useRef<number | null>(null);
+  const breakLastTickMsRef = useRef<number | null>(null);
+  const cycleFocusRef = useRef<number>(0);
 
   // Quick-add inline bar state
   const [quickTitle, setQuickTitle] = useState('');
@@ -179,124 +182,154 @@ export default function App() {
     []
   );
 
-  // Per-task & general focus timer tick (updates every 1s in state, checkpoints every 15s + on beforeunload)
-  useEffect(() => {
-    const isTaskRunning = Boolean(state.activeTaskTimer);
-    if (!isTaskRunning && !generalTimerRunning) return;
+  const applyFocusSecondsDelta = useCallback(
+    (
+      prev: AppState,
+      deltaSeconds: number,
+      nowMs: number,
+      options?: { stopActiveTimer?: boolean }
+    ): AppState => {
+      const safeDelta = Math.max(0, Math.min(86400, Math.floor(deltaSeconds)));
+      const todayKey = prev.lastActiveDate;
+      const timerDateKey = prev.activeTaskTimer?.dateKey ?? todayKey;
+      const shouldStop = Boolean(options?.stopActiveTimer);
 
-    const id = window.setInterval(() => {
-      setCycleFocusSeconds((c) => c + 1);
-      setState((prev) => {
-        const todayKey = prev.lastActiveDate;
-        const nowMs = Date.now();
-        const timerDateKey = prev.activeTaskTimer?.dateKey ?? todayKey;
+      if (safeDelta === 0 && !shouldStop) {
+        return prev;
+      }
 
-        // Continuing a previous day's task timer (e.g. post-midnight work)
-        if (prev.activeTaskTimer && timerDateKey < todayKey) {
-          const { taskId, lastCheckpointMs } = prev.activeTaskTimer;
-          const baseTasks = getPastDayBaseTasks(prev, timerDateKey);
-          const nextTasks = baseTasks.map((t) =>
-            t.id === taskId ? { ...t, timeSpentSeconds: (t.timeSpentSeconds ?? 0) + 1 } : t
-          );
-          const prevFocus =
-            prev.focusSecondsByDate[timerDateKey] ??
-            prev.historyByDate[timerDateKey]?.focusSeconds ??
-            0;
-          const taskSum = nextTasks.reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0);
-          const nextFocus = Math.max(taskSum, prevFocus + 1);
-          const updatedEntry = recomputeDailyHistoryEntry(timerDateKey, nextTasks, nextFocus);
-          const nextActiveTimer =
-            nowMs - lastCheckpointMs >= 15000
-              ? { ...prev.activeTaskTimer, lastCheckpointMs: nowMs }
-              : prev.activeTaskTimer;
-
-          return {
-            ...prev,
-            activeTaskTimer: nextActiveTimer,
-            focusSecondsByDate: {
-              ...prev.focusSecondsByDate,
-              [timerDateKey]: updatedEntry.focusSeconds,
-            },
-            historyByDate: {
-              ...prev.historyByDate,
-              [timerDateKey]: updatedEntry,
-            },
-          };
-        }
-
-        let nextRecurring = prev.recurringTasks;
-        let nextOneOffs = prev.oneOffTasks;
-        let nextActiveTimer = prev.activeTaskTimer;
-
-        if (prev.activeTaskTimer) {
-          const { taskId, taskType, lastCheckpointMs } = prev.activeTaskTimer;
-          if (taskType === 'recurring') {
-            nextRecurring = prev.recurringTasks.map((t) =>
-              t.id === taskId ? { ...t, timeSpentSeconds: (t.timeSpentSeconds ?? 0) + 1 } : t
-            );
-          } else {
-            nextOneOffs = prev.oneOffTasks.map((t) =>
-              t.id === taskId ? { ...t, timeSpentSeconds: (t.timeSpentSeconds ?? 0) + 1 } : t
-            );
-          }
-
-          // Update checkpoint timestamp every 15 seconds for shutdown-safe persistence
-          if (nowMs - lastCheckpointMs >= 15000) {
-            nextActiveTimer = { ...prev.activeTaskTimer, lastCheckpointMs: nowMs };
-          }
-        }
-
-        const taskSecsSum =
-          nextRecurring.reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0) +
-          nextOneOffs
-            .filter((t) => !t.archived && t.scheduledDate <= todayKey)
-            .reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0);
-
-        const prevExtra = prev.focusSecondsByDate[todayKey] ?? 0;
-        const nextFocusSeconds = prev.activeTaskTimer
-          ? Math.max(taskSecsSum, prevExtra)
-          : prevExtra + 1;
-
-        const nextSnapshot = buildDailySnapshot(
-          todayKey,
-          nextRecurring,
-          nextOneOffs,
-          prev.recurringOverridesByDate,
-          nextFocusSeconds
+      // Continuing a previous day's task timer (e.g. post-midnight work)
+      if (prev.activeTaskTimer && timerDateKey < todayKey) {
+        const { taskId, lastCheckpointMs } = prev.activeTaskTimer;
+        const baseTasks = getPastDayBaseTasks(prev, timerDateKey);
+        const nextTasks = baseTasks.map((t) =>
+          t.id === taskId
+            ? {
+                ...t,
+                timeSpentSeconds: Math.min(86400, (t.timeSpentSeconds ?? 0) + safeDelta),
+              }
+            : t
         );
+        const prevFocus =
+          prev.focusSecondsByDate[timerDateKey] ??
+          prev.historyByDate[timerDateKey]?.focusSeconds ??
+          0;
+        const taskSum = nextTasks.reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0);
+        const nextFocus = Math.min(86400, Math.max(taskSum, prevFocus + safeDelta));
+        const updatedEntry = recomputeDailyHistoryEntry(timerDateKey, nextTasks, nextFocus);
+        const nextActiveTimer = shouldStop
+          ? null
+          : nowMs - lastCheckpointMs >= 5000
+            ? { ...prev.activeTaskTimer, lastCheckpointMs: nowMs }
+            : prev.activeTaskTimer;
 
         return {
           ...prev,
-          recurringTasks: nextRecurring,
-          oneOffTasks: nextOneOffs,
           activeTaskTimer: nextActiveTimer,
           focusSecondsByDate: {
             ...prev.focusSecondsByDate,
-            [todayKey]: nextFocusSeconds,
+            [timerDateKey]: updatedEntry.focusSeconds,
           },
           historyByDate: {
             ...prev.historyByDate,
-            [todayKey]: nextSnapshot,
+            [timerDateKey]: updatedEntry,
           },
         };
-      });
-    }, 1000);
+      }
 
-    return () => window.clearInterval(id);
-  }, [state.activeTaskTimer, generalTimerRunning]);
+      let nextRecurring = prev.recurringTasks;
+      let nextOneOffs = prev.oneOffTasks;
+      let nextActiveTimer = prev.activeTaskTimer;
+
+      if (prev.activeTaskTimer) {
+        const { taskId, taskType, lastCheckpointMs } = prev.activeTaskTimer;
+        if (safeDelta > 0) {
+          if (taskType === 'recurring') {
+            nextRecurring = prev.recurringTasks.map((t) =>
+              t.id === taskId
+                ? {
+                    ...t,
+                    timeSpentSeconds: Math.min(86400, (t.timeSpentSeconds ?? 0) + safeDelta),
+                  }
+                : t
+            );
+          } else {
+            nextOneOffs = prev.oneOffTasks.map((t) =>
+              t.id === taskId
+                ? {
+                    ...t,
+                    timeSpentSeconds: Math.min(86400, (t.timeSpentSeconds ?? 0) + safeDelta),
+                  }
+                : t
+            );
+          }
+        }
+
+        if (shouldStop) {
+          nextActiveTimer = null;
+        } else if (nowMs - lastCheckpointMs >= 5000) {
+          nextActiveTimer = { ...prev.activeTaskTimer, lastCheckpointMs: nowMs };
+        }
+      }
+
+      const taskSecsSum =
+        nextRecurring.reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0) +
+        nextOneOffs
+          .filter((t) => !t.archived && t.scheduledDate <= todayKey)
+          .reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0);
+
+      const prevExtra = prev.focusSecondsByDate[todayKey] ?? 0;
+      const nextFocusSeconds = prev.activeTaskTimer
+        ? Math.min(86400, Math.max(taskSecsSum, prevExtra))
+        : Math.min(86400, prevExtra + safeDelta);
+
+      const nextSnapshot = buildDailySnapshot(
+        todayKey,
+        nextRecurring,
+        nextOneOffs,
+        prev.recurringOverridesByDate,
+        nextFocusSeconds
+      );
+
+      return {
+        ...prev,
+        recurringTasks: nextRecurring,
+        oneOffTasks: nextOneOffs,
+        activeTaskTimer: nextActiveTimer,
+        focusSecondsByDate: {
+          ...prev.focusSecondsByDate,
+          [todayKey]: nextFocusSeconds,
+        },
+        historyByDate: {
+          ...prev.historyByDate,
+          [todayKey]: nextSnapshot,
+        },
+      };
+    },
+    []
+  );
 
   // Flush exact checkpoint timestamp to localStorage on tab close / pagehide / shutdown
   useEffect(() => {
     const flushCheckpoint = () => {
       setState((prev) => {
         if (!prev.activeTaskTimer) return prev;
-        const updated = {
-          ...prev,
-          activeTaskTimer: {
-            ...prev.activeTaskTimer,
-            lastCheckpointMs: Date.now(),
-          },
-        };
+        const nowMs = Date.now();
+        const lastMs = focusLastTickMsRef.current ?? prev.activeTaskTimer.lastCheckpointMs;
+        const deltaSec = Math.max(0, Math.floor((nowMs - lastMs) / 1000));
+        if (deltaSec > 0) {
+          focusLastTickMsRef.current = lastMs + deltaSec * 1000;
+        }
+        const synced = applyFocusSecondsDelta(prev, deltaSec, nowMs);
+        const updated: AppState = synced.activeTaskTimer
+          ? {
+              ...synced,
+              activeTaskTimer: {
+                ...synced.activeTaskTimer,
+                lastCheckpointMs: nowMs,
+              },
+            }
+          : synced;
         saveAppState(updated);
         return updated;
       });
@@ -307,7 +340,7 @@ export default function App() {
       window.removeEventListener('beforeunload', flushCheckpoint);
       window.removeEventListener('pagehide', flushCheckpoint);
     };
-  }, []);
+  }, [applyFocusSecondsDelta]);
 
   // Check every 30s for midnight local date rollover while open
   useEffect(() => {
@@ -601,12 +634,40 @@ export default function App() {
     showToast(`Loaded daily routines into ${dateKey}.`);
   };
 
+  // Keep latest break & timer metadata in refs so wall-clock sync never uses stale closures
+  const focusRuntimeRef = useRef({
+    breakEnabled: state.settings.breakEnabled,
+    workIntervalMinutes: state.settings.workIntervalMinutes,
+    breakDurationMinutes: state.settings.breakDurationMinutes,
+    hasBreakSession: Boolean(breakSession),
+    activeTaskTimer: state.activeTaskTimer,
+    activeTaskTitle: activeTimerTask?.title,
+    generalTimerRunning,
+    todayKey,
+  });
+  focusRuntimeRef.current = {
+    breakEnabled: state.settings.breakEnabled,
+    workIntervalMinutes: state.settings.workIntervalMinutes,
+    breakDurationMinutes: state.settings.breakDurationMinutes,
+    hasBreakSession: Boolean(breakSession),
+    activeTaskTimer: state.activeTaskTimer,
+    activeTaskTitle: activeTimerTask?.title,
+    generalTimerRunning,
+    todayKey,
+  };
+
   const startBreakSession = useCallback(
-    (source: 'auto' | 'manual' = 'manual') => {
+    (source: 'auto' | 'manual' = 'manual', overflowSeconds = 0) => {
       const durationSec = Math.max(60, state.settings.breakDurationMinutes * 60);
+      const safeOverflow = Math.max(0, Math.floor(overflowSeconds));
+      const remSec = Math.max(0, durationSec - safeOverflow);
+      const isCompleted = safeOverflow >= durationSec;
       const pausedTask = state.activeTaskTimer;
       const wasGeneral = !pausedTask && generalTimerRunning;
 
+      focusRuntimeRef.current.hasBreakSession = true;
+      focusLastTickMsRef.current = null;
+      cycleFocusRef.current = 0;
       setGeneralTimerRunning(false);
       if (pausedTask) {
         setState((prev) => ({ ...prev, activeTaskTimer: null }));
@@ -614,16 +675,18 @@ export default function App() {
       setCycleFocusSeconds(0);
       setBreakSession({
         totalSeconds: durationSec,
-        remainingSeconds: durationSec,
+        remainingSeconds: remSec,
         paused: false,
-        completed: false,
+        completed: isCompleted,
+        workIntervalMinutes: state.settings.workIntervalMinutes,
+        elapsedSinceBreakStarted: safeOverflow,
         pausedTaskId: pausedTask?.taskId,
         pausedTaskType: pausedTask?.taskType,
         pausedTaskDateKey: pausedTask?.dateKey ?? todayKey,
         pausedTaskTitle: activeTimerTask?.title,
         wasGeneralTimer: wasGeneral,
       });
-      playBreakChime('start');
+      playBreakChime(isCompleted ? 'end' : 'start');
       showToast(
         source === 'auto'
           ? `Focus block complete — enjoy your ${state.settings.breakDurationMinutes}m break!`
@@ -632,6 +695,7 @@ export default function App() {
     },
     [
       state.settings.breakDurationMinutes,
+      state.settings.workIntervalMinutes,
       state.activeTaskTimer,
       generalTimerRunning,
       todayKey,
@@ -640,30 +704,116 @@ export default function App() {
     ]
   );
 
-  // Trigger scheduled break automatically when user-specified focus time elapses
+  // Drift-free wall-clock focus timer (survives background tab throttling & system sleep)
+  const hasActiveTaskTimer = Boolean(state.activeTaskTimer);
   useEffect(() => {
-    if (!state.settings.breakEnabled || breakSession) return;
-    if (!state.activeTaskTimer && !generalTimerRunning) return;
-    const limitSeconds = Math.max(60, state.settings.workIntervalMinutes * 60);
-    if (cycleFocusSeconds >= limitSeconds) {
-      startBreakSession('auto');
+    if (!hasActiveTaskTimer && !generalTimerRunning) {
+      focusLastTickMsRef.current = null;
+      return;
     }
-  }, [
-    cycleFocusSeconds,
-    state.settings.breakEnabled,
-    state.settings.workIntervalMinutes,
-    breakSession,
-    state.activeTaskTimer,
-    generalTimerRunning,
-    startBreakSession,
-  ]);
+
+    if (focusLastTickMsRef.current === null) {
+      focusLastTickMsRef.current = Date.now();
+    }
+
+    const syncFocusWallClock = () => {
+      const nowMs = Date.now();
+      const lastMs = focusLastTickMsRef.current ?? nowMs;
+      const deltaSec = Math.floor((nowMs - lastMs) / 1000);
+      if (deltaSec <= 0) return;
+
+      focusLastTickMsRef.current = lastMs + deltaSec * 1000;
+      const safeDelta = Math.min(86400, deltaSec);
+      const runtime = focusRuntimeRef.current;
+
+      if (runtime.breakEnabled && !runtime.hasBreakSession) {
+        const limitSec = Math.max(60, runtime.workIntervalMinutes * 60);
+        const remainingBeforeBreak = Math.max(0, limitSec - cycleFocusRef.current);
+
+        if (safeDelta >= remainingBeforeBreak) {
+          const creditSec = remainingBeforeBreak;
+          const overflowSec = safeDelta - remainingBeforeBreak;
+          const durationSec = Math.max(60, runtime.breakDurationMinutes * 60);
+          const remBreakSec = Math.max(0, durationSec - overflowSec);
+          const isBreakDone = overflowSec >= durationSec;
+          const pausedTask = runtime.activeTaskTimer;
+          const wasGeneral = !pausedTask && runtime.generalTimerRunning;
+
+          runtime.hasBreakSession = true;
+          focusLastTickMsRef.current = null;
+          cycleFocusRef.current = 0;
+          setCycleFocusSeconds(0);
+          setGeneralTimerRunning(false);
+          setState((prev) =>
+            applyFocusSecondsDelta(prev, creditSec, nowMs, { stopActiveTimer: true })
+          );
+          setBreakSession({
+            totalSeconds: durationSec,
+            remainingSeconds: remBreakSec,
+            paused: false,
+            completed: isBreakDone,
+            workIntervalMinutes: runtime.workIntervalMinutes,
+            elapsedSinceBreakStarted: overflowSec,
+            pausedTaskId: pausedTask?.taskId,
+            pausedTaskType: pausedTask?.taskType,
+            pausedTaskDateKey: pausedTask?.dateKey ?? runtime.todayKey,
+            pausedTaskTitle: runtime.activeTaskTitle,
+            wasGeneralTimer: wasGeneral,
+          });
+          playBreakChime(isBreakDone ? 'end' : 'start');
+          showToast(
+            overflowSec >= 60
+              ? `Auto-paused after ${runtime.workIntervalMinutes}m focus block (${formatShortHoursMinutes(overflowSec)} ago).`
+              : `Focus block complete — enjoy your ${runtime.breakDurationMinutes}m break!`
+          );
+          return;
+        }
+      }
+
+      const nextCycle = cycleFocusRef.current + safeDelta;
+      cycleFocusRef.current = nextCycle;
+      setCycleFocusSeconds(nextCycle);
+      setState((prev) => applyFocusSecondsDelta(prev, safeDelta, nowMs));
+    };
+
+    const handleVisibility = () => {
+      syncFocusWallClock();
+      if (document.visibilityState === 'hidden') {
+        setState((prev) => {
+          if (!prev.activeTaskTimer) return prev;
+          const updated: AppState = {
+            ...prev,
+            activeTaskTimer: {
+              ...prev.activeTaskTimer,
+              lastCheckpointMs: Date.now(),
+            },
+          };
+          saveAppState(updated);
+          return updated;
+        });
+      }
+    };
+
+    const id = window.setInterval(syncFocusWallClock, 1000);
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', syncFocusWallClock);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', syncFocusWallClock);
+    };
+  }, [hasActiveTaskTimer, generalTimerRunning, applyFocusSecondsDelta, showToast]);
 
   const resumeWorkFromBreak = useCallback(
-    (session: ActiveBreakSession) => {
+    (session: ActiveBreakSession, customToast?: string) => {
+      focusRuntimeRef.current.hasBreakSession = false;
+      breakLastTickMsRef.current = null;
+      cycleFocusRef.current = 0;
       setBreakSession(null);
       setCycleFocusSeconds(0);
       if (session.pausedTaskId && session.pausedTaskType) {
         const nowMs = Date.now();
+        focusLastTickMsRef.current = nowMs;
         setGeneralTimerRunning(false);
         setState((prev) => ({
           ...prev,
@@ -675,53 +825,193 @@ export default function App() {
             lastCheckpointMs: nowMs,
           },
         }));
-        showToast('Break finished — task timer resumed.');
+        showToast(customToast ?? 'Break finished — task timer resumed.');
       } else if (session.wasGeneralTimer) {
+        focusLastTickMsRef.current = Date.now();
         setGeneralTimerRunning(true);
-        showToast('Break finished — focus timer resumed.');
+        showToast(customToast ?? 'Break finished — focus timer resumed.');
       } else {
-        showToast('Break finished — ready to focus.');
+        showToast(customToast ?? 'Break finished — ready to focus.');
       }
     },
     [showToast]
   );
 
-  // Break countdown tick
-  useEffect(() => {
-    if (!breakSession || breakSession.paused || breakSession.completed) return;
+  const creditElapsedAndResumeFromBreak = useCallback(
+    (session: ActiveBreakSession) => {
+      const extraSeconds = Math.max(
+        0,
+        Math.min(86400, Math.round(session.elapsedSinceBreakStarted))
+      );
+      if (extraSeconds > 0) {
+        if (session.pausedTaskId && session.pausedTaskType) {
+          const targetDate = session.pausedTaskDateKey ?? todayKey;
+          if (targetDate < todayKey) {
+            mutatePastDayTasks(targetDate, (tasks, prevFocus) => {
+              const nextTasks = tasks.map((t) =>
+                t.id === session.pausedTaskId
+                  ? {
+                      ...t,
+                      timeSpentSeconds: Math.min(86400, (t.timeSpentSeconds ?? 0) + extraSeconds),
+                    }
+                  : t
+              );
+              const taskSum = nextTasks.reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0);
+              return {
+                tasks: nextTasks,
+                nextFocusSeconds: Math.min(86400, Math.max(taskSum, prevFocus + extraSeconds)),
+              };
+            });
+          } else {
+            updateStateWithSnapshot((prev) => {
+              const nextRecurring =
+                session.pausedTaskType === 'recurring'
+                  ? prev.recurringTasks.map((t) =>
+                      t.id === session.pausedTaskId
+                        ? {
+                            ...t,
+                            timeSpentSeconds: Math.min(
+                              86400,
+                              (t.timeSpentSeconds ?? 0) + extraSeconds
+                            ),
+                          }
+                        : t
+                    )
+                  : prev.recurringTasks;
+              const nextOneOffs =
+                session.pausedTaskType === 'one-off'
+                  ? prev.oneOffTasks.map((t) =>
+                      t.id === session.pausedTaskId
+                        ? {
+                            ...t,
+                            timeSpentSeconds: Math.min(
+                              86400,
+                              (t.timeSpentSeconds ?? 0) + extraSeconds
+                            ),
+                          }
+                        : t
+                    )
+                  : prev.oneOffTasks;
+              const taskSum =
+                nextRecurring.reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0) +
+                nextOneOffs
+                  .filter((t) => !t.archived && t.scheduledDate <= prev.lastActiveDate)
+                  .reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0);
+              const prevFocus = prev.focusSecondsByDate[prev.lastActiveDate] ?? 0;
+              return {
+                ...prev,
+                recurringTasks: nextRecurring,
+                oneOffTasks: nextOneOffs,
+                focusSecondsByDate: {
+                  ...prev.focusSecondsByDate,
+                  [prev.lastActiveDate]: Math.min(86400, Math.max(taskSum, prevFocus)),
+                },
+              };
+            });
+          }
+        } else if (session.wasGeneralTimer) {
+          updateStateWithSnapshot((prev) => ({
+            ...prev,
+            focusSecondsByDate: {
+              ...prev.focusSecondsByDate,
+              [prev.lastActiveDate]: Math.min(
+                86400,
+                (prev.focusSecondsByDate[prev.lastActiveDate] ?? 0) + extraSeconds
+              ),
+            },
+          }));
+        }
+      }
 
-    const id = window.setInterval(() => {
+      const label = formatShortHoursMinutes(extraSeconds);
+      resumeWorkFromBreak(
+        session,
+        extraSeconds >= 60 ? `Added ${label} & resumed timer.` : 'Resumed timer.'
+      );
+    },
+    [todayKey, mutatePastDayTasks, updateStateWithSnapshot, resumeWorkFromBreak]
+  );
+
+  // Wall-clock break countdown tick (stays accurate across background tabs)
+  const hasActiveBreak = Boolean(breakSession);
+  const isBreakPaused = Boolean(breakSession?.paused);
+  const isBreakCompleted = Boolean(breakSession?.completed);
+
+  useEffect(() => {
+    if (!hasActiveBreak || isBreakPaused || isBreakCompleted) {
+      breakLastTickMsRef.current = null;
+      return;
+    }
+
+    if (breakLastTickMsRef.current === null) {
+      breakLastTickMsRef.current = Date.now();
+    }
+
+    const syncBreakWallClock = () => {
+      const nowMs = Date.now();
+      const lastMs = breakLastTickMsRef.current ?? nowMs;
+      const deltaSec = Math.floor((nowMs - lastMs) / 1000);
+      if (deltaSec <= 0) return;
+
+      breakLastTickMsRef.current = lastMs + deltaSec * 1000;
       setBreakSession((prev) => {
         if (!prev || prev.paused || prev.completed) return prev;
-        if (prev.remainingSeconds <= 1) {
-          playBreakChime('end');
-          return { ...prev, remainingSeconds: 0, completed: true };
-        }
-        return { ...prev, remainingSeconds: prev.remainingSeconds - 1 };
+        const nextRem = Math.max(0, prev.remainingSeconds - deltaSec);
+        const nextElapsed = prev.elapsedSinceBreakStarted + deltaSec;
+        return {
+          ...prev,
+          remainingSeconds: nextRem,
+          elapsedSinceBreakStarted: nextElapsed,
+          completed: nextRem === 0,
+        };
       });
-    }, 1000);
+    };
 
-    return () => window.clearInterval(id);
-  }, [breakSession]);
+    const id = window.setInterval(syncBreakWallClock, 1000);
+    document.addEventListener('visibilitychange', syncBreakWallClock);
+    window.addEventListener('focus', syncBreakWallClock);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', syncBreakWallClock);
+      window.removeEventListener('focus', syncBreakWallClock);
+    };
+  }, [hasActiveBreak, isBreakPaused, isBreakCompleted]);
 
-  // Handle auto-resume when break finishes
+  // Play chime & handle auto-resume when break finishes
+  const prevBreakCompletedRef = useRef(false);
   useEffect(() => {
+    const completedNow = Boolean(breakSession?.completed);
+    const justCompleted = completedNow && !prevBreakCompletedRef.current;
+    prevBreakCompletedRef.current = completedNow;
+
     if (!breakSession?.completed) return;
-    if (state.settings.autoResumeAfterBreak) {
+
+    if (
+      state.settings.autoResumeAfterBreak &&
+      breakSession.elapsedSinceBreakStarted <= breakSession.totalSeconds + 30
+    ) {
       resumeWorkFromBreak(breakSession);
+      return;
+    }
+
+    if (justCompleted) {
+      playBreakChime('end');
     }
   }, [breakSession, state.settings.autoResumeAfterBreak, resumeWorkFromBreak]);
 
   // Per-Task Timer Controls
   const handleToggleTaskTimer = (task: UnifiedTaskView) => {
+    focusRuntimeRef.current.hasBreakSession = false;
     setBreakSession(null);
     setGeneralTimerRunning(false);
+    focusLastTickMsRef.current = Date.now();
     setState((prev) => {
       const currentTimerDate = prev.activeTaskTimer?.dateKey ?? prev.lastActiveDate;
       if (
         prev.activeTaskTimer?.taskId === task.id &&
         currentTimerDate === targetChecklistDate
       ) {
+        focusLastTickMsRef.current = null;
         return { ...prev, activeTaskTimer: null };
       }
       const nowMs = Date.now();
@@ -2921,20 +3211,28 @@ export default function App() {
             }))
           }
           onLockWorkspace={() => {
+            focusRuntimeRef.current.hasBreakSession = false;
+            focusLastTickMsRef.current = null;
+            breakLastTickMsRef.current = null;
             setGeneralTimerRunning(false);
             setBreakSession(null);
             setState((prev) => ({ ...prev, activeTaskTimer: null }));
             setIsLocked(true);
           }}
           onToggleTimer={() => {
+            focusRuntimeRef.current.hasBreakSession = false;
             setBreakSession(null);
             if (state.activeTaskTimer) {
+              focusLastTickMsRef.current = null;
               setState((prev) => ({ ...prev, activeTaskTimer: null }));
             } else {
+              focusLastTickMsRef.current = Date.now();
               setGeneralTimerRunning((r) => !r);
             }
           }}
           onResetTimer={() => {
+            focusLastTickMsRef.current = null;
+            cycleFocusRef.current = 0;
             setGeneralTimerRunning(false);
             setCycleFocusSeconds(0);
             if (isPastDayTimerRunning && activeTimerTask) {
@@ -2975,7 +3273,11 @@ export default function App() {
                 setBreakSession((prev) => (prev ? { ...prev, paused: !prev.paused } : prev))
               }
               onResumeWork={() => resumeWorkFromBreak(breakSession)}
+              onCreditElapsedAndResume={() => creditElapsedAndResumeFromBreak(breakSession)}
               onDismissBreak={() => {
+                focusRuntimeRef.current.hasBreakSession = false;
+                breakLastTickMsRef.current = null;
+                cycleFocusRef.current = 0;
                 setBreakSession(null);
                 setCycleFocusSeconds(0);
               }}

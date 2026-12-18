@@ -369,7 +369,7 @@ export function loadAppState(): {
         0,
         Math.floor((Date.now() - validated.activeTaskTimer.lastCheckpointMs) / 1000)
       );
-      const boundedRecovery = Math.min(elapsedSinceCheckpoint, 900);
+      const boundedRecovery = Math.min(elapsedSinceCheckpoint, 43200);
       if (boundedRecovery > 2) {
         recoveredTimerSeconds = boundedRecovery;
         const { taskId, taskType, dateKey } = validated.activeTaskTimer;
@@ -378,7 +378,10 @@ export function loadAppState(): {
           const baseTasks = getPastDayBaseTasks(validated, targetDate);
           const nextTasks = baseTasks.map((t) =>
             t.id === taskId
-              ? { ...t, timeSpentSeconds: (t.timeSpentSeconds ?? 0) + boundedRecovery }
+              ? {
+                  ...t,
+                  timeSpentSeconds: Math.min(86400, (t.timeSpentSeconds ?? 0) + boundedRecovery),
+                }
               : t
           );
           const prevFocus =
@@ -388,7 +391,7 @@ export function loadAppState(): {
           const updatedEntry = recomputeDailyHistoryEntry(
             targetDate,
             nextTasks,
-            prevFocus + boundedRecovery
+            Math.min(86400, prevFocus + boundedRecovery)
           );
           validated = {
             ...validated,
@@ -406,7 +409,10 @@ export function loadAppState(): {
             ...validated,
             recurringTasks: validated.recurringTasks.map((t) =>
               t.id === taskId
-                ? { ...t, timeSpentSeconds: (t.timeSpentSeconds ?? 0) + boundedRecovery }
+                ? {
+                    ...t,
+                    timeSpentSeconds: Math.min(86400, (t.timeSpentSeconds ?? 0) + boundedRecovery),
+                  }
                 : t
             ),
           };
@@ -415,7 +421,10 @@ export function loadAppState(): {
             ...validated,
             oneOffTasks: validated.oneOffTasks.map((t) =>
               t.id === taskId
-                ? { ...t, timeSpentSeconds: (t.timeSpentSeconds ?? 0) + boundedRecovery }
+                ? {
+                    ...t,
+                    timeSpentSeconds: Math.min(86400, (t.timeSpentSeconds ?? 0) + boundedRecovery),
+                  }
                 : t
             ),
           };
