@@ -20,12 +20,15 @@ import {
   BreakTimerBanner,
   playBreakChime,
 } from './components/BreakTimerBanner';
+import { DailyGoalLogsCard } from './components/DailyGoalLogsCard';
 import { DailyNotesPanel } from './components/DailyNotesPanel';
+import { DailyReflectionCard } from './components/DailyReflectionCard';
 import { DashboardOverview } from './components/DashboardOverview';
 import { DayOverridesView } from './components/DayOverridesView';
 import { DaySummaryRail } from './components/DaySummaryRail';
 import { HistoryAnalyticsView } from './components/HistoryAnalyticsView';
 import { PrivacyLockScreen } from './components/PrivacyLockScreen';
+import { QuoteGeneratorCard } from './components/QuoteGeneratorCard';
 import { Sidebar } from './components/Sidebar';
 import { TaskComposerModal } from './components/TaskComposerModal';
 import { TaskItem } from './components/TaskItem';
@@ -37,6 +40,7 @@ import {
   DailyHistoryTaskSnapshot,
   Priority,
   PriorityFilter,
+  QuoteCategory,
   RecurringDayOverride,
   SortOption,
   StatusFilter,
@@ -533,6 +537,13 @@ export default function App() {
   // Keep browser tab title informative while timer or break runs in the background
   useEffect(() => {
     if (breakSession) {
+      if (breakSession.mode === 'reminder') {
+        const displaySec = activeTimerTask
+          ? activeTimerTask.timeSpentSeconds
+          : topBarFocusSeconds;
+        document.title = `☕ Break reminder · ${formatFocusDuration(displaySec)} — TaskSession`;
+        return;
+      }
       const remMins = Math.ceil(breakSession.remainingSeconds / 60);
       const extraMins = Math.floor(breakSession.elapsedSinceBreakStarted / 60);
       if (breakSession.completed) {
@@ -688,6 +699,7 @@ export default function App() {
   // Keep latest break & timer metadata in refs so wall-clock sync never uses stale closures
   const focusRuntimeRef = useRef({
     breakEnabled: state.settings.breakEnabled,
+    breakAutoPause: state.settings.breakAutoPause,
     workIntervalMinutes: state.settings.workIntervalMinutes,
     breakDurationMinutes: state.settings.breakDurationMinutes,
     hasBreakSession: Boolean(breakSession),
@@ -698,6 +710,7 @@ export default function App() {
   });
   focusRuntimeRef.current = {
     breakEnabled: state.settings.breakEnabled,
+    breakAutoPause: state.settings.breakAutoPause,
     workIntervalMinutes: state.settings.workIntervalMinutes,
     breakDurationMinutes: state.settings.breakDurationMinutes,
     hasBreakSession: Boolean(breakSession),
@@ -725,6 +738,7 @@ export default function App() {
       }
       setCycleFocusSeconds(0);
       setBreakSession({
+        mode: 'break',
         totalSeconds: durationSec,
         remainingSeconds: remSec,
         paused: false,
@@ -782,9 +796,40 @@ export default function App() {
         const remainingBeforeBreak = Math.max(0, limitSec - cycleFocusRef.current);
 
         if (safeDelta >= remainingBeforeBreak) {
+          const durationSec = Math.max(60, runtime.breakDurationMinutes * 60);
+
+          if (!runtime.breakAutoPause) {
+            // Non-mandatory break reminder: keep timer running accurately!
+            const nextCycle = cycleFocusRef.current + safeDelta;
+            cycleFocusRef.current = nextCycle;
+            setCycleFocusSeconds(nextCycle);
+            setState((prev) => applyFocusSecondsDelta(prev, safeDelta, nowMs));
+
+            runtime.hasBreakSession = true;
+            setBreakSession({
+              mode: 'reminder',
+              totalSeconds: durationSec,
+              remainingSeconds: durationSec,
+              paused: true,
+              completed: false,
+              workIntervalMinutes: runtime.workIntervalMinutes,
+              elapsedSinceBreakStarted: 0,
+              pausedTaskId: runtime.activeTaskTimer?.taskId,
+              pausedTaskType: runtime.activeTaskTimer?.taskType,
+              pausedTaskDateKey: runtime.activeTaskTimer?.dateKey ?? runtime.todayKey,
+              pausedTaskTitle: runtime.activeTaskTitle,
+              wasGeneralTimer: !runtime.activeTaskTimer && runtime.generalTimerRunning,
+            });
+            playBreakChime('start');
+            showToast(
+              `${runtime.workIntervalMinutes}m done — take a ${runtime.breakDurationMinutes}m break if you like (timer still running).`
+            );
+            return;
+          }
+
+          // Auto-pause mode (optional toggle)
           const creditSec = remainingBeforeBreak;
           const overflowSec = safeDelta - remainingBeforeBreak;
-          const durationSec = Math.max(60, runtime.breakDurationMinutes * 60);
           const remBreakSec = Math.max(0, durationSec - overflowSec);
           const isBreakDone = overflowSec >= durationSec;
           const pausedTask = runtime.activeTaskTimer;
@@ -799,6 +844,7 @@ export default function App() {
             applyFocusSecondsDelta(prev, creditSec, nowMs, { stopActiveTimer: true })
           );
           setBreakSession({
+            mode: 'break',
             totalSeconds: durationSec,
             remainingSeconds: remBreakSec,
             paused: false,
@@ -983,8 +1029,8 @@ export default function App() {
     [todayKey, mutatePastDayTasks, updateStateWithSnapshot, resumeWorkFromBreak]
   );
 
-  // Wall-clock break countdown tick (stays accurate across background tabs)
-  const hasActiveBreak = Boolean(breakSession);
+  // Wall-clock break countdown tick (only runs when actively on a break, not reminder banner)
+  const hasActiveBreak = Boolean(breakSession && breakSession.mode !== 'reminder');
   const isBreakPaused = Boolean(breakSession?.paused);
   const isBreakCompleted = Boolean(breakSession?.completed);
 
@@ -1006,7 +1052,7 @@ export default function App() {
 
       breakLastTickMsRef.current = lastMs + deltaSec * 1000;
       setBreakSession((prev) => {
-        if (!prev || prev.paused || prev.completed) return prev;
+        if (!prev || prev.mode === 'reminder' || prev.paused || prev.completed) return prev;
         const nextRem = Math.max(0, prev.remainingSeconds - deltaSec);
         const nextElapsed = prev.elapsedSinceBreakStarted + deltaSec;
         return {
@@ -2618,6 +2664,135 @@ export default function App() {
     showToast('Goal moved to current week.');
   };
 
+  // Quote Generator handlers
+  const handleSelectQuote = (quoteId: string) => {
+    setState((prev) => ({ ...prev, activeQuoteId: quoteId }));
+  };
+
+  const handleToggleFavoriteQuote = (quoteId: string) => {
+    setState((prev) => {
+      const exists = prev.favoriteQuoteIds.includes(quoteId);
+      return {
+        ...prev,
+        favoriteQuoteIds: exists
+          ? prev.favoriteQuoteIds.filter((id) => id !== quoteId)
+          : [...prev.favoriteQuoteIds, quoteId],
+      };
+    });
+  };
+
+  const handleAddCustomQuote = (payload: {
+    text: string;
+    author: string;
+    category: QuoteCategory;
+  }) => {
+    const newId = createId('qt');
+    setState((prev) => ({
+      ...prev,
+      customQuotes: [{ id: newId, ...payload }, ...prev.customQuotes],
+      activeQuoteId: newId,
+    }));
+    showToast('Personal quote added.');
+  };
+
+  const handleDeleteCustomQuote = (quoteId: string) => {
+    setState((prev) => ({
+      ...prev,
+      customQuotes: prev.customQuotes.filter((q) => q.id !== quoteId),
+      favoriteQuoteIds: prev.favoriteQuoteIds.filter((id) => id !== quoteId),
+      activeQuoteId: prev.activeQuoteId === quoteId ? undefined : prev.activeQuoteId,
+    }));
+    showToast('Custom quote removed.');
+  };
+
+  // Daily Goal Progress Log handlers
+  const handleAddGoalDailyLog = (payload: {
+    goalId: string;
+    dateKey: string;
+    workDone: string;
+    minutesSpent?: number;
+    progressDelta?: number;
+  }) => {
+    const logId = createId('glog');
+    const nowIso = new Date().toISOString();
+    const delta = payload.progressDelta ?? 0;
+
+    setState((prev) => ({
+      ...prev,
+      weeklyGoals: prev.weeklyGoals.map((g) => {
+        if (g.id !== payload.goalId) return g;
+        const nextCount = Math.max(0, g.currentCount + delta);
+        const nextLogs = [
+          {
+            id: logId,
+            dateKey: payload.dateKey,
+            workDone: payload.workDone,
+            minutesSpent: payload.minutesSpent,
+            progressDelta: delta > 0 ? delta : undefined,
+            createdAt: nowIso,
+          },
+          ...(g.dailyLogs ?? []),
+        ];
+        return {
+          ...g,
+          currentCount: nextCount,
+          dailyLogs: nextLogs,
+          status:
+            g.status === 'active' && nextCount >= g.targetCount ? 'achieved' : g.status,
+          completedAt:
+            g.status === 'active' && nextCount >= g.targetCount ? nowIso : g.completedAt,
+        };
+      }),
+    }));
+    showToast('Daily goal work logged.');
+  };
+
+  const handleDeleteGoalDailyLog = (goalId: string, logId: string) => {
+    setState((prev) => ({
+      ...prev,
+      weeklyGoals: prev.weeklyGoals.map((g) => {
+        if (g.id !== goalId) return g;
+        const targetLog = g.dailyLogs?.find((l) => l.id === logId);
+        const nextLogs = (g.dailyLogs ?? []).filter((l) => l.id !== logId);
+        const dec = targetLog?.progressDelta ?? 0;
+        return {
+          ...g,
+          currentCount: dec > 0 ? Math.max(0, g.currentCount - dec) : g.currentCount,
+          dailyLogs: nextLogs.length > 0 ? nextLogs : undefined,
+        };
+      }),
+    }));
+    showToast('Goal log entry removed.');
+  };
+
+  // Daily Learning & What I Did reflection handler
+  const handleUpdateReflection = (
+    dateKey: string,
+    updates: { learned?: string; didToday?: string }
+  ) => {
+    const nowIso = new Date().toISOString();
+    setState((prev) => {
+      const existing = prev.dailyReflectionsByDate[dateKey] ?? {
+        dateKey,
+        learned: '',
+        didToday: '',
+        updatedAt: nowIso,
+      };
+      return {
+        ...prev,
+        dailyReflectionsByDate: {
+          ...prev.dailyReflectionsByDate,
+          [dateKey]: {
+            ...existing,
+            learned: updates.learned !== undefined ? updates.learned : existing.learned,
+            didToday: updates.didToday !== undefined ? updates.didToday : existing.didToday,
+            updatedAt: nowIso,
+          },
+        },
+      };
+    });
+  };
+
   const toggleTheme = (nextTheme?: 'light' | 'dark') => {
     setState((prev) => ({
       ...prev,
@@ -3196,6 +3371,41 @@ export default function App() {
           </AnimatePresence>
         </div>
       )}
+
+      {/* Daily Quote Generator (Compact inside Daily Tasks) */}
+      <QuoteGeneratorCard
+        dateKey={targetChecklistDate}
+        activeQuoteId={state.activeQuoteId}
+        favoriteQuoteIds={state.favoriteQuoteIds}
+        customQuotes={state.customQuotes}
+        variant="compact"
+        onSelectQuote={handleSelectQuote}
+        onToggleFavorite={handleToggleFavoriteQuote}
+        onAddCustomQuote={handleAddCustomQuote}
+        onDeleteCustomQuote={handleDeleteCustomQuote}
+      />
+
+      {/* Daily Goal Work Log */}
+      <DailyGoalLogsCard
+        dateKey={targetChecklistDate}
+        todayKey={todayKey}
+        goals={state.weeklyGoals}
+        privacyBlur={state.settings.privacyBlur}
+        onAddGoalDailyLog={handleAddGoalDailyLog}
+        onDeleteGoalDailyLog={handleDeleteGoalDailyLog}
+        onOpenWeeklyGoals={() => setActiveTab('weekly')}
+      />
+
+      {/* Daily Learning & Activity Reflection */}
+      <DailyReflectionCard
+        dateKey={targetChecklistDate}
+        todayKey={todayKey}
+        reflection={state.dailyReflectionsByDate[targetChecklistDate]}
+        tasks={checklistSourceTasks}
+        goals={state.weeklyGoals}
+        privacyBlur={state.settings.privacyBlur}
+        onUpdateReflection={handleUpdateReflection}
+      />
     </div>
     );
   };
@@ -3243,11 +3453,12 @@ export default function App() {
           privacyBlur={state.settings.privacyBlur}
           hasPasscode={hasPasscode}
           breakEnabled={state.settings.breakEnabled}
+          breakAutoPause={state.settings.breakAutoPause}
           workIntervalMinutes={state.settings.workIntervalMinutes}
           breakDurationMinutes={state.settings.breakDurationMinutes}
           autoResumeAfterBreak={state.settings.autoResumeAfterBreak}
           cycleFocusSeconds={cycleFocusSeconds}
-          isBreakActive={Boolean(breakSession)}
+          isBreakActive={Boolean(breakSession && breakSession.mode !== 'reminder')}
           onUpdateBreakSettings={(updates) =>
             setState((prev) => ({
               ...prev,
@@ -3323,6 +3534,16 @@ export default function App() {
               onTogglePauseBreak={() =>
                 setBreakSession((prev) => (prev ? { ...prev, paused: !prev.paused } : prev))
               }
+              onStartBreakFromReminder={() => startBreakSession('manual')}
+              onSnoozeReminder={(snoozeMins) => {
+                const targetLimitSec = Math.max(60, state.settings.workIntervalMinutes * 60);
+                const snoozedCycle = Math.max(0, targetLimitSec - snoozeMins * 60);
+                focusRuntimeRef.current.hasBreakSession = false;
+                cycleFocusRef.current = snoozedCycle;
+                setCycleFocusSeconds(snoozedCycle);
+                setBreakSession(null);
+                showToast(`Okay — I’ll remind you again in ${snoozeMins}m.`);
+              }}
               onResumeWork={() => resumeWorkFromBreak(breakSession)}
               onCreditElapsedAndResume={() => creditElapsedAndResumeFromBreak(breakSession)}
               onDismissBreak={() => {
@@ -3349,32 +3570,45 @@ export default function App() {
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             >
               {activeTab === 'dashboard' && (
-                <DashboardOverview
-                  todayKey={todayKey}
-                  selectedDateKey={dashboardDateKey}
-                  tasks={dashboardTasks}
-                  historyByDate={state.historyByDate}
-                  streak={streak}
-                  selectedDayFocusSeconds={dashboardFocusSeconds}
-                  activeTimerTaskTitle={
-                    activeTimerTask && activeTimerDateKey === dashboardDateKey
-                      ? activeTimerTask.title
-                      : undefined
-                  }
-                  privacyBlur={state.settings.privacyBlur}
-                  assumeZeroForUntrackedTasks={state.settings.assumeZeroForUntrackedTasks}
-                  onToggleAssumeZero={(next) =>
-                    setState((prev) => ({
-                      ...prev,
-                      settings: {
-                        ...prev.settings,
-                        assumeZeroForUntrackedTasks: next,
-                      },
-                    }))
-                  }
-                  onSelectDateKey={(nextDateKey) => setDashboardDateKey(nextDateKey)}
-                  onOpenTasksTab={() => setActiveTab('tasks')}
-                />
+                <div className="space-y-5">
+                  <DashboardOverview
+                    todayKey={todayKey}
+                    selectedDateKey={dashboardDateKey}
+                    tasks={dashboardTasks}
+                    historyByDate={state.historyByDate}
+                    streak={streak}
+                    selectedDayFocusSeconds={dashboardFocusSeconds}
+                    activeTimerTaskTitle={
+                      activeTimerTask && activeTimerDateKey === dashboardDateKey
+                        ? activeTimerTask.title
+                        : undefined
+                    }
+                    privacyBlur={state.settings.privacyBlur}
+                    assumeZeroForUntrackedTasks={state.settings.assumeZeroForUntrackedTasks}
+                    onToggleAssumeZero={(next) =>
+                      setState((prev) => ({
+                        ...prev,
+                        settings: {
+                          ...prev.settings,
+                          assumeZeroForUntrackedTasks: next,
+                        },
+                      }))
+                    }
+                    onSelectDateKey={(nextDateKey) => setDashboardDateKey(nextDateKey)}
+                    onOpenTasksTab={() => setActiveTab('tasks')}
+                  />
+                  <QuoteGeneratorCard
+                    dateKey={dashboardDateKey}
+                    activeQuoteId={state.activeQuoteId}
+                    favoriteQuoteIds={state.favoriteQuoteIds}
+                    customQuotes={state.customQuotes}
+                    variant="dashboard"
+                    onSelectQuote={handleSelectQuote}
+                    onToggleFavorite={handleToggleFavoriteQuote}
+                    onAddCustomQuote={handleAddCustomQuote}
+                    onDeleteCustomQuote={handleDeleteCustomQuote}
+                  />
+                </div>
               )}
 
               {activeTab === 'tasks' && renderChecklistWorkspace()}
@@ -3382,6 +3616,7 @@ export default function App() {
               {activeTab === 'weekly' && (
                 <WeeklyGoalsView
                   currentWeekStart={currentWeekStart}
+                  todayKey={todayKey}
                   goals={state.weeklyGoals}
                   privacyBlur={state.settings.privacyBlur}
                   minJustificationLength={state.settings.minJustificationLength}
@@ -3393,6 +3628,8 @@ export default function App() {
                   onAddGoalComment={handleAddGoalComment}
                   onEditGoalComment={handleEditGoalComment}
                   onDeleteGoalComment={handleDeleteGoalComment}
+                  onAddGoalDailyLog={handleAddGoalDailyLog}
+                  onDeleteGoalDailyLog={handleDeleteGoalDailyLog}
                   onReopenGoal={handleReopenWeeklyGoal}
                   onEditGoal={handleEditWeeklyGoal}
                   onDeleteGoal={handleDeleteWeeklyGoal}
@@ -3451,6 +3688,15 @@ export default function App() {
 
               {activeTab === 'notes' && (
                 <div className="mx-auto max-w-3xl space-y-5">
+                  <DailyReflectionCard
+                    dateKey={todayKey}
+                    todayKey={todayKey}
+                    reflection={state.dailyReflectionsByDate[todayKey]}
+                    tasks={unifiedTasks}
+                    goals={state.weeklyGoals}
+                    privacyBlur={state.settings.privacyBlur}
+                    onUpdateReflection={handleUpdateReflection}
+                  />
                   <WaterTrackerCard
                     todayKey={todayKey}
                     waterEntry={state.waterByDate[todayKey]}

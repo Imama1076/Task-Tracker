@@ -102,6 +102,31 @@ export interface OneOffTask {
   archived?: boolean;
 }
 
+export interface GoalDailyLogEntry {
+  id: string;
+  dateKey: string; // YYYY-MM-DD
+  workDone: string;
+  minutesSpent?: number;
+  progressDelta?: number;
+  createdAt: string;
+}
+
+export interface DailyReflectionEntry {
+  dateKey: string;
+  learned: string;
+  didToday: string;
+  updatedAt: string;
+}
+
+export type QuoteCategory = 'focus' | 'consistency' | 'learning' | 'goals' | 'resilience';
+
+export interface CustomQuote {
+  id: string;
+  text: string;
+  author: string;
+  category: QuoteCategory;
+}
+
 export interface WeeklyGoal {
   id: string;
   title: string;
@@ -114,6 +139,7 @@ export interface WeeklyGoal {
   alternativeText?: string;
   justification?: string;
   comments?: TaskComment[];
+  dailyLogs?: GoalDailyLogEntry[];
   createdAt: string;
   completedAt?: string;
 }
@@ -176,6 +202,7 @@ export interface AppSettings {
   minJustificationLength: number;
   privacyBlur: boolean;
   breakEnabled: boolean;
+  breakAutoPause: boolean;
   workIntervalMinutes: number;
   breakDurationMinutes: number;
   autoResumeAfterBreak: boolean;
@@ -192,9 +219,13 @@ export interface AppState {
   oneOffTasks: OneOffTask[];
   weeklyGoals: WeeklyGoal[];
   notesByDate: Record<string, DailyNoteEntry>;
+  dailyReflectionsByDate: Record<string, DailyReflectionEntry>;
   waterByDate: Record<string, DailyWaterEntry>;
   historyByDate: Record<string, DailyHistoryEntry>;
   focusSecondsByDate: Record<string, number>;
+  favoriteQuoteIds: string[];
+  customQuotes: CustomQuote[];
+  activeQuoteId?: string;
   activeTaskTimer: ActiveTaskTimer | null;
   settings: AppSettings;
 }

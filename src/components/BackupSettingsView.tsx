@@ -331,10 +331,10 @@ export function BackupSettingsView({
                 <Coffee className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
                 <div>
                   <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                    Adjustable Scheduled Breaks
+                    Adjustable Break Reminders
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Automatically pause your active timer for a break after a set focus block.
+                    Show a gentle break countdown reminder after each focus block (never forces a pause unless enabled below).
                   </p>
                 </div>
               </div>
@@ -360,13 +360,13 @@ export function BackupSettingsView({
             </div>
 
             {state.settings.breakEnabled && (
-              <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-100 bg-slate-50/80 p-3 sm:grid-cols-3 dark:border-slate-800 dark:bg-slate-950/50">
+              <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-100 bg-slate-50/80 p-3 sm:grid-cols-4 dark:border-slate-800 dark:bg-slate-950/50">
                 <div>
                   <label
                     htmlFor="settings-work-interval"
                     className="block text-xs font-medium text-slate-700 dark:text-slate-300"
                   >
-                    Work before break (min)
+                    Remind every (min)
                   </label>
                   <input
                     id="settings-work-interval"
@@ -409,6 +409,29 @@ export function BackupSettingsView({
                     }
                     className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums text-slate-900 focus:border-[#0E4E7B] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   />
+                </div>
+
+                <div className="flex flex-col justify-between">
+                  <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Break mode
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={state.settings.breakAutoPause}
+                    onClick={() =>
+                      onUpdateSettings({
+                        breakAutoPause: !state.settings.breakAutoPause,
+                      })
+                    }
+                    className={`mt-1 inline-flex items-center justify-between rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                      state.settings.breakAutoPause
+                        ? 'border-[#0E4E7B] bg-[#0E4E7B] text-white'
+                        : 'border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                    }`}
+                  >
+                    <span>{state.settings.breakAutoPause ? 'Auto-pause' : 'Optional'}</span>
+                  </button>
                 </div>
 
                 <div className="flex flex-col justify-between">

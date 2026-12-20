@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Edit3,
   MessageSquare,
   MessageSquareWarning,
@@ -17,11 +18,12 @@ import {
   X,
 } from 'lucide-react';
 import { Priority, TaskCategory, WeeklyGoal } from '../types/tracker';
-import { getWeekRangeLabel, getWeekStartKey, shiftWeekStartKey } from '../utils/date';
+import { formatReadableDate, getWeekRangeLabel, getWeekStartKey, shiftWeekStartKey } from '../utils/date';
 import { CommentsThread } from './CommentsThread';
 
 interface WeeklyGoalsViewProps {
   currentWeekStart: string;
+  todayKey: string;
   goals: WeeklyGoal[];
   privacyBlur?: boolean;
   minJustificationLength: number;
@@ -39,6 +41,14 @@ interface WeeklyGoalsViewProps {
   onAddGoalComment: (goalId: string, text: string) => void;
   onEditGoalComment: (goalId: string, commentId: string, text: string) => void;
   onDeleteGoalComment: (goalId: string, commentId: string) => void;
+  onAddGoalDailyLog: (payload: {
+    goalId: string;
+    dateKey: string;
+    workDone: string;
+    minutesSpent?: number;
+    progressDelta?: number;
+  }) => void;
+  onDeleteGoalDailyLog: (goalId: string, logId: string) => void;
   onReopenGoal: (goalId: string) => void;
   onEditGoal: (
     goalId: string,
@@ -62,6 +72,7 @@ const WEEKLY_ALT_REASONS = [
 
 export function WeeklyGoalsView({
   currentWeekStart,
+  todayKey,
   goals,
   privacyBlur = false,
   minJustificationLength,
@@ -73,6 +84,8 @@ export function WeeklyGoalsView({
   onAddGoalComment,
   onEditGoalComment,
   onDeleteGoalComment,
+  onAddGoalDailyLog,
+  onDeleteGoalDailyLog,
   onReopenGoal,
   onEditGoal,
   onDeleteGoal,
@@ -90,6 +103,11 @@ export function WeeklyGoalsView({
   const [drawerText, setDrawerText] = useState('');
   const [drawerError, setDrawerError] = useState('');
   const [commentGoalId, setCommentGoalId] = useState<string | null>(null);
+  const [logComposerGoalId, setLogComposerGoalId] = useState<string | null>(null);
+  const [logDateInput, setLogDateInput] = useState<string>(todayKey);
+  const [logWorkInput, setLogWorkInput] = useState('');
+  const [logMinutesInput, setLogMinutesInput] = useState('');
+  const [logIncrement, setLogIncrement] = useState(true);
 
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
@@ -653,6 +671,169 @@ export function WeeklyGoalsView({
                           </div>
                         </div>
                       )}
+
+                      {/* Daily Work Logs for this Goal */}
+                      <div className="mt-3.5 border-t border-slate-100 pt-3 dark:border-slate-800/80">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                            Daily work log
+                            {goal.dailyLogs && goal.dailyLogs.length > 0
+                              ? ` · ${goal.dailyLogs.length} ${
+                                  goal.dailyLogs.length === 1 ? 'day entry' : 'entries'
+                                }`
+                              : ''}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (logComposerGoalId === goal.id) {
+                                setLogComposerGoalId(null);
+                              } else {
+                                setLogComposerGoalId(goal.id);
+                                setLogDateInput(todayKey);
+                                setLogWorkInput('');
+                                setLogMinutesInput('');
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-[#0E4E7B] hover:bg-sky-50 dark:border-slate-700 dark:bg-slate-800 dark:text-sky-300"
+                          >
+                            <Plus className="h-3 w-3" aria-hidden="true" />
+                            <span>Log Daily Work</span>
+                          </button>
+                        </div>
+
+                        {logComposerGoalId === goal.id && (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const cleaned = logWorkInput.trim();
+                              if (!cleaned) return;
+                              const mins = logMinutesInput.trim()
+                                ? Math.max(1, Math.min(1440, Math.round(Number(logMinutesInput) || 0)))
+                                : undefined;
+                              onAddGoalDailyLog({
+                                goalId: goal.id,
+                                dateKey: logDateInput || todayKey,
+                                workDone: cleaned,
+                                minutesSpent: mins && mins > 0 ? mins : undefined,
+                                progressDelta: logIncrement ? 1 : 0,
+                              });
+                              setLogWorkInput('');
+                              setLogMinutesInput('');
+                              setLogComposerGoalId(null);
+                            }}
+                            className="mt-2 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950"
+                          >
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                              <input
+                                type="date"
+                                value={logDateInput}
+                                max={todayKey}
+                                onChange={(e) => setLogDateInput(e.target.value)}
+                                aria-label="Log date"
+                                className="rounded-md border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs text-slate-900 sm:col-span-3 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                              />
+                              <input
+                                type="text"
+                                value={logWorkInput}
+                                onChange={(e) => setLogWorkInput(e.target.value)}
+                                placeholder="What did you work on for this goal?"
+                                className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 sm:col-span-7 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                              />
+                              <input
+                                type="number"
+                                min={0}
+                                max={1440}
+                                value={logMinutesInput}
+                                onChange={(e) => setLogMinutesInput(e.target.value)}
+                                placeholder="Min"
+                                aria-label="Minutes spent"
+                                className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-center font-mono text-xs tabular-nums text-slate-900 sm:col-span-2 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                              />
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400">
+                                <input
+                                  type="checkbox"
+                                  checked={logIncrement}
+                                  onChange={(e) => setLogIncrement(e.target.checked)}
+                                  className="h-3.5 w-3.5 rounded border-slate-300 text-[#0E4E7B]"
+                                />
+                                <span>Add +1 to goal count</span>
+                              </label>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setLogComposerGoalId(null)}
+                                  className="rounded px-2 py-1 text-[11px] font-medium text-slate-500 hover:bg-slate-200 dark:text-slate-400"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="submit"
+                                  disabled={!logWorkInput.trim()}
+                                  className="rounded-md bg-[#0E4E7B] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#135D90] disabled:opacity-45"
+                                >
+                                  Save Entry
+                                </button>
+                              </div>
+                            </div>
+                          </form>
+                        )}
+
+                        {goal.dailyLogs && goal.dailyLogs.length > 0 && (
+                          <div className="mt-2 space-y-1.5">
+                            {[...goal.dailyLogs]
+                              .sort((a, b) => (a.dateKey < b.dateKey ? 1 : a.createdAt < b.createdAt ? 1 : -1))
+                              .map((log) => (
+                                <div
+                                  key={log.id}
+                                  className="flex items-start justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs dark:bg-slate-950/60"
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500 dark:text-slate-400">
+                                      <span className="font-mono font-semibold text-[#0E4E7B] dark:text-sky-300">
+                                        {formatReadableDate(log.dateKey, todayKey)}
+                                      </span>
+                                      {log.minutesSpent && log.minutesSpent > 0 && (
+                                        <>
+                                          <span aria-hidden="true">·</span>
+                                          <span className="inline-flex items-center gap-0.5 font-mono tabular-nums">
+                                            <Clock className="h-2.5 w-2.5" aria-hidden="true" />
+                                            {log.minutesSpent}m
+                                          </span>
+                                        </>
+                                      )}
+                                      {log.progressDelta && log.progressDelta > 0 && (
+                                        <>
+                                          <span aria-hidden="true">·</span>
+                                          <span className="font-mono text-emerald-700 dark:text-emerald-400">
+                                            +{log.progressDelta}
+                                          </span>
+                                        </>
+                                      )}
+                                    </div>
+                                    <p
+                                      className={`mt-0.5 text-slate-700 dark:text-slate-300 ${
+                                        privacyBlur ? 'blur-[4px] select-none' : ''
+                                      }`}
+                                    >
+                                      {log.workDone}
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => onDeleteGoalDailyLog(goal.id, log.id)}
+                                    aria-label="Delete daily log entry"
+                                    className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              ))}
+                          </div>
+                        )}
+                      </div>
 
                       <CommentsThread
                         comments={goal.comments}

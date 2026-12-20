@@ -1,10 +1,14 @@
 import {
   AppState,
+  CustomQuote,
   DailyHistoryEntry,
   DailyHistoryTaskSnapshot,
   DailyNoteEntry,
+  DailyReflectionEntry,
   DailyWaterEntry,
+  GoalDailyLogEntry,
   OneOffTask,
+  QuoteCategory,
   RecurringDayOverride,
   RecurringTask,
   TaskComment,
@@ -248,9 +252,13 @@ export function createEmptyState(theme: 'light' | 'dark' = getPreferredTheme()):
     oneOffTasks: [],
     weeklyGoals: [],
     notesByDate: {},
+    dailyReflectionsByDate: {},
     waterByDate: {},
     historyByDate: {},
     focusSecondsByDate: {},
+    favoriteQuoteIds: [],
+    customQuotes: [],
+    activeQuoteId: undefined,
     activeTaskTimer: null,
     settings: {
       theme,
@@ -260,6 +268,7 @@ export function createEmptyState(theme: 'light' | 'dark' = getPreferredTheme()):
       minJustificationLength: 8,
       privacyBlur: false,
       breakEnabled: true,
+      breakAutoPause: false,
       workIntervalMinutes: 25,
       breakDurationMinutes: 5,
       autoResumeAfterBreak: false,
@@ -592,6 +601,45 @@ export function normalizeImportedState(raw: unknown): AppState {
           alternativeText: g.alternativeText ? clampText(g.alternativeText, 2000) : undefined,
           justification: g.justification ? clampText(g.justification, 2000) : undefined,
           comments: sanitizeComments(g.comments),
+          dailyLogs: Array.isArray(g.dailyLogs)
+            ? g.dailyLogs
+                .slice(0, 200)
+                .filter(
+                  (l) =>
+                    l &&
+                    typeof l === 'object' &&
+                    typeof l.dateKey === 'string' &&
+                    isSafeDateKey(l.dateKey) &&
+                    typeof l.workDone === 'string' &&
+                    l.workDone.trim()
+                )
+                .map(
+                  (l): GoalDailyLogEntry => ({
+                    id:
+                      typeof l.id === 'string' && !FORBIDDEN_KEYS.has(l.id)
+                        ? l.id.slice(0, 64)
+                        : createId('glog'),
+                    dateKey: l.dateKey,
+                    workDone: clampText(l.workDone, 1000),
+                    minutesSpent:
+                      typeof l.minutesSpent === 'number' &&
+                      Number.isFinite(l.minutesSpent) &&
+                      l.minutesSpent > 0
+                        ? Math.min(1440, Math.round(l.minutesSpent))
+                        : undefined,
+                    progressDelta:
+                      typeof l.progressDelta === 'number' &&
+                      Number.isFinite(l.progressDelta) &&
+                      l.progressDelta >= 0
+                        ? Math.min(100, Math.round(l.progressDelta))
+                        : undefined,
+                    createdAt:
+                      typeof l.createdAt === 'string'
+                        ? l.createdAt.slice(0, 40)
+                        : new Date().toISOString(),
+                  })
+                )
+            : undefined,
           createdAt: typeof g.createdAt === 'string' ? g.createdAt.slice(0, 40) : new Date().toISOString(),
           completedAt: typeof g.completedAt === 'string' ? g.completedAt.slice(0, 40) : undefined,
         }))
@@ -612,6 +660,56 @@ export function normalizeImportedState(raw: unknown): AppState {
       }
     }
   }
+
+  const dailyReflectionsByDate: Record<string, DailyReflectionEntry> = {};
+  if (
+    obj.dailyReflectionsByDate &&
+    typeof obj.dailyReflectionsByDate === 'object' &&
+    !Array.isArray(obj.dailyReflectionsByDate)
+  ) {
+    for (const dateKey of Object.keys(obj.dailyReflectionsByDate)) {
+      if (!isSafeDateKey(dateKey)) continue;
+      const entry = obj.dailyReflectionsByDate[dateKey];
+      if (entry && typeof entry === 'object') {
+        dailyReflectionsByDate[dateKey] = {
+          dateKey,
+          learned: typeof entry.learned === 'string' ? entry.learned.slice(0, 10000) : '',
+          didToday: typeof entry.didToday === 'string' ? entry.didToday.slice(0, 10000) : '',
+          updatedAt:
+            typeof entry.updatedAt === 'string'
+              ? entry.updatedAt.slice(0, 40)
+              : new Date().toISOString(),
+        };
+      }
+    }
+  }
+
+  const validQuoteCategory = (c: unknown): QuoteCategory =>
+    c === 'focus' || c === 'consistency' || c === 'learning' || c === 'goals' || c === 'resilience'
+      ? c
+      : 'focus';
+
+  const favoriteQuoteIds: string[] = Array.isArray(obj.favoriteQuoteIds)
+    ? obj.favoriteQuoteIds
+        .slice(0, 200)
+        .filter((id): id is string => typeof id === 'string' && !FORBIDDEN_KEYS.has(id))
+        .map((id) => id.slice(0, 64))
+    : [];
+
+  const customQuotes: CustomQuote[] = Array.isArray(obj.customQuotes)
+    ? obj.customQuotes
+        .slice(0, 100)
+        .filter((q) => q && typeof q === 'object' && typeof q.text === 'string' && q.text.trim())
+        .map((q) => ({
+          id:
+            typeof q.id === 'string' && !FORBIDDEN_KEYS.has(q.id)
+              ? q.id.slice(0, 64)
+              : createId('qt'),
+          text: clampText(q.text, 500),
+          author: clampText(q.author, 100) || 'Personal Note',
+          category: validQuoteCategory(q.category),
+        }))
+    : [];
 
   const waterByDate: Record<string, DailyWaterEntry> = {};
   if (obj.waterByDate && typeof obj.waterByDate === 'object' && !Array.isArray(obj.waterByDate)) {
@@ -734,9 +832,16 @@ export function normalizeImportedState(raw: unknown): AppState {
     oneOffTasks,
     weeklyGoals,
     notesByDate,
+    dailyReflectionsByDate,
     waterByDate,
     historyByDate,
     focusSecondsByDate,
+    favoriteQuoteIds,
+    customQuotes,
+    activeQuoteId:
+      typeof obj.activeQuoteId === 'string' && !FORBIDDEN_KEYS.has(obj.activeQuoteId)
+        ? obj.activeQuoteId.slice(0, 64)
+        : undefined,
     activeTaskTimer:
       obj.activeTaskTimer &&
       typeof obj.activeTaskTimer.taskId === 'string' &&
@@ -782,6 +887,8 @@ export function normalizeImportedState(raw: unknown): AppState {
       privacyBlur: Boolean(obj.settings?.privacyBlur),
       breakEnabled:
         typeof obj.settings?.breakEnabled === 'boolean' ? obj.settings.breakEnabled : true,
+      breakAutoPause:
+        typeof obj.settings?.breakAutoPause === 'boolean' ? obj.settings.breakAutoPause : false,
       workIntervalMinutes:
         typeof obj.settings?.workIntervalMinutes === 'number' &&
         Number.isFinite(obj.settings.workIntervalMinutes) &&
