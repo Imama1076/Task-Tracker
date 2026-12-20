@@ -78,79 +78,75 @@ export function HistoryAnalyticsView({
     .slice(0, 30);
 
   return (
-    <div className="space-y-6">
-      <div className="border-b border-slate-200 pb-5 dark:border-slate-800">
-        <h2 className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-          Reports &amp; History
-        </h2>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Inspect multi-day completion trends, alternatives logged, client-priority adjustments, and past notes.
-        </p>
-      </div>
-
-      {/* 4 KPI Strip */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Current Streak</p>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50">
-              {streak.current}
-            </span>
-            <span className="inline-flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400">
-              <Flame className="h-3.5 w-3.5" aria-hidden="true" />
-              days
-            </span>
-          </div>
-          <p className="mt-1 font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
-            Best streak: {streak.best} days
+    <div className="space-y-8">
+      {/* Themed Header with Integrated 4-Column KPI Summary */}
+      <section className="rounded-2xl border border-[#135D90]/40 bg-gradient-to-r from-[#06080D] via-[#0E4E7B] to-[#135D90] px-6 py-5 text-white shadow-sm">
+        <div className="border-b border-white/15 pb-4">
+          <h2 className="font-display text-lg font-bold tracking-tight text-white">
+            Reports &amp; History
+          </h2>
+          <p className="mt-0.5 text-xs text-sky-100/85">
+            Inspect multi-day completion trends, alternatives logged, client-priority adjustments, and past notes.
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            14-Day Adjusted Rate
-          </p>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50">
-              {avg14Rate}%
-            </span>
-            <TrendingUp className="h-3.5 w-3.5 text-[#0E4E7B]" aria-hidden="true" />
+        <div className="mt-4 grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4 lg:divide-x lg:divide-white/15">
+          <div>
+            <p className="text-[11px] font-medium text-sky-200/85">Current Streak</p>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-mono text-2xl font-bold tabular-nums text-white">
+                {streak.current}
+              </span>
+              <span className="inline-flex items-center gap-1 text-xs text-amber-300">
+                <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                days
+              </span>
+            </div>
+            <p className="mt-0.5 font-mono text-[11px] tabular-nums text-sky-200/75">
+              Best: {streak.best} days
+            </p>
           </div>
-          <p className="mt-1 font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
-            Across {recordedEntries.length} active days
-          </p>
-        </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Completed + Alternatives
-          </p>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-              {totalCompleted14 + totalAlt14}
-            </span>
-            <span className="font-mono text-xs tabular-nums text-cyan-600 dark:text-cyan-400">
-              ({totalAlt14} alt)
-            </span>
+          <div className="lg:pl-6">
+            <p className="text-[11px] font-medium text-sky-200/85">14-Day Adjusted Rate</p>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-mono text-2xl font-bold tabular-nums text-white">
+                {avg14Rate}%
+              </span>
+              <TrendingUp className="h-3.5 w-3.5 text-sky-200" aria-hidden="true" />
+            </div>
+            <p className="mt-0.5 font-mono text-[11px] tabular-nums text-sky-200/75">
+              Across {recordedEntries.length} active days
+            </p>
           </div>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Last 14 days</p>
-        </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Justified / Client-Adjusted
-          </p>
-          <div className="mt-1.5">
-            <span className="font-mono text-2xl font-bold tabular-nums text-amber-600 dark:text-amber-400">
-              {totalJustified14}
-            </span>
+          <div className="lg:pl-6">
+            <p className="text-[11px] font-medium text-sky-200/85">Completed + Alternatives</p>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-mono text-2xl font-bold tabular-nums text-emerald-300">
+                {totalCompleted14 + totalAlt14}
+              </span>
+              <span className="font-mono text-xs tabular-nums text-cyan-200">
+                ({totalAlt14} alt)
+              </span>
+            </div>
+            <p className="mt-0.5 text-[11px] text-sky-200/75">Last 14 days</p>
           </div>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Last 14 days</p>
-        </div>
-      </div>
 
-      {/* 14-Day Interactive Bar Chart */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <div className="lg:pl-6">
+            <p className="text-[11px] font-medium text-sky-200/85">Justified / Adjusted</p>
+            <div className="mt-1">
+              <span className="font-mono text-2xl font-bold tabular-nums text-amber-300">
+                {totalJustified14}
+              </span>
+            </div>
+            <p className="mt-0.5 text-[11px] text-sky-200/75">Last 14 days</p>
+          </div>
+        </div>
+      </section>
+
+      {/* Open 14-Day Interactive Bar Chart */}
+      <section>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -235,10 +231,10 @@ export function HistoryAnalyticsView({
         </div>
       </section>
 
-      {/* Detail Inspector + Performance Table (inspired by screenshot bottom table!) */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <section className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-6 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+      {/* Detail Inspector + Performance Table (Open hairline layout) */}
+      <div className="grid grid-cols-1 gap-8 border-t border-slate-200/80 pt-7 lg:grid-cols-12 dark:border-slate-800">
+        <section className="lg:col-span-6">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 pb-3 dark:border-slate-800">
             <div className="flex items-center gap-2">
               <Calendar className="h-4 w-4 text-[#0E4E7B]" aria-hidden="true" />
               <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -400,7 +396,7 @@ export function HistoryAnalyticsView({
         </section>
 
         {/* Daily Performance Ledger Table */}
-        <section className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-6 dark:border-slate-800 dark:bg-slate-900">
+        <section className="border-t border-slate-200/80 pt-6 lg:col-span-6 lg:border-t-0 lg:border-l lg:pl-8 lg:pt-0 dark:border-slate-800">
           <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
             Daily Performance Log
           </h3>

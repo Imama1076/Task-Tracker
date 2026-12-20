@@ -539,7 +539,7 @@ export default function App() {
         const displaySec = activeTimerTask
           ? activeTimerTask.timeSpentSeconds
           : topBarFocusSeconds;
-        document.title = `☕ Break reminder · ${formatFocusDuration(displaySec)} — TaskSession`;
+        document.title = `Break reminder · ${formatFocusDuration(displaySec)} — TaskSession`;
         return;
       }
       const remMins = Math.ceil(breakSession.remainingSeconds / 60);
@@ -547,10 +547,10 @@ export default function App() {
       if (breakSession.completed) {
         document.title =
           extraMins >= 1
-            ? `☕ Break done (+${extraMins}m waiting) — TaskSession`
-            : '☕ Break done — TaskSession';
+            ? `Break done (+${extraMins}m waiting) — TaskSession`
+            : 'Break done — TaskSession';
       } else {
-        document.title = `☕ Break ${remMins}m left — TaskSession`;
+        document.title = `Break ${remMins}m left — TaskSession`;
       }
       return;
     }
@@ -563,7 +563,7 @@ export default function App() {
         activeTimerTask && !state.settings.privacyBlur
           ? ` · ${activeTimerTask.title.slice(0, 28)}`
           : '';
-      document.title = `⏱ ${formatFocusDuration(displaySec)}${taskLabel} — TaskSession`;
+      document.title = `${formatFocusDuration(displaySec)}${taskLabel} — TaskSession`;
       return;
     }
 
@@ -2803,136 +2803,136 @@ export default function App() {
     const dayTotalTimeSeconds = isChecklistPastDay ? dashboardFocusSeconds : todayFocusSeconds;
 
     return (
-      <div className="space-y-4">
-        {/* Clean Unified Day Switcher & Summary */}
-        <div
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 transition-colors ${
-            isChecklistPastDay
-              ? 'border-sky-200 bg-sky-50/70 dark:border-sky-900/60 dark:bg-sky-950/30'
-              : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
-          }`}
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
-              <button
-                type="button"
-                onClick={() => setDashboardDateKey(shiftDateKey(targetChecklistDate, -1))}
-                title="Switch to previous day to edit or continue tasks"
-                className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-white hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-900 dark:hover:text-white"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Previous</span>
-              </button>
+      <div className="space-y-6">
+        {/* Themed Day Header & Switcher Banner */}
+        <section className="rounded-2xl border border-[#135D90]/40 bg-gradient-to-r from-[#06080D] via-[#0E4E7B] to-[#135D90] px-5 py-4 text-white shadow-sm sm:px-6 sm:py-5">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                <h2 className="font-display text-lg font-bold tracking-tight text-white">
+                  {formatReadableDate(targetChecklistDate, todayKey)}
+                </h2>
+                <span className="font-mono text-xs font-medium tabular-nums text-sky-200/85">
+                  {targetChecklistDate}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-sky-100/90">
+                <span className="font-mono tabular-nums">
+                  {dayDoneCount}/{checklistSourceTasks.length} completed ({dayRate}%)
+                </span>
+                <span aria-hidden="true" className="text-sky-300/50">·</span>
+                <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                  <Clock className="h-3 w-3 text-amber-300" aria-hidden="true" />
+                  {formatShortHoursMinutes(dayTotalTimeSeconds)}
+                </span>
+              </div>
+            </div>
 
-              <button
-                type="button"
-                onClick={() => setDashboardDateKey(yesterdayKey)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                  targetChecklistDate === yesterdayKey
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
-              >
-                Yesterday
-              </button>
-
-              {lastRecordedPastDate && lastRecordedPastDate !== yesterdayKey && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-0.5 rounded-lg bg-white/10 p-1 backdrop-blur-xs">
                 <button
                   type="button"
-                  onClick={() => setDashboardDateKey(lastRecordedPastDate)}
-                  title={`Jump to your last recorded day (${lastRecordedPastDate})`}
+                  onClick={() => setDashboardDateKey(shiftDateKey(targetChecklistDate, -1))}
+                  title="Switch to previous day to edit or continue tasks"
+                  className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-sky-100 transition-colors hover:bg-white/15 hover:text-white"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Previous</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setDashboardDateKey(yesterdayKey)}
                   className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                    targetChecklistDate === lastRecordedPastDate
-                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                      : 'text-sky-700 hover:bg-white hover:text-sky-900 dark:text-sky-300 dark:hover:bg-slate-900'
+                    targetChecklistDate === yesterdayKey
+                      ? 'bg-white text-[#06080D] shadow-xs'
+                      : 'text-sky-100 hover:bg-white/15 hover:text-white'
                   }`}
                 >
-                  Last Active
+                  Yesterday
+                </button>
+
+                {lastRecordedPastDate && lastRecordedPastDate !== yesterdayKey && (
+                  <button
+                    type="button"
+                    onClick={() => setDashboardDateKey(lastRecordedPastDate)}
+                    title={`Jump to your last recorded day (${lastRecordedPastDate})`}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                      targetChecklistDate === lastRecordedPastDate
+                        ? 'bg-white text-[#06080D] shadow-xs'
+                        : 'text-amber-200 hover:bg-white/15 hover:text-white'
+                    }`}
+                  >
+                    Last Active
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setDashboardDateKey(todayKey)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                    !isChecklistPastDay
+                      ? 'bg-amber-400 font-semibold text-[#06080D] shadow-xs'
+                      : 'text-sky-100 hover:bg-white/15 hover:text-white'
+                  }`}
+                >
+                  Today
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = shiftDateKey(targetChecklistDate, 1);
+                    if (next <= todayKey) setDashboardDateKey(next);
+                  }}
+                  disabled={!isChecklistPastDay}
+                  title="Go to next day"
+                  aria-label="Next day"
+                  className="rounded-md p-1.5 text-sky-100 transition-colors hover:bg-white/15 hover:text-white disabled:opacity-35 disabled:hover:bg-transparent"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <label className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white">
+                <Calendar className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+                <input
+                  type="date"
+                  max={todayKey}
+                  value={targetChecklistDate}
+                  onChange={(e) => {
+                    if (e.target.value && e.target.value <= todayKey) {
+                      setDashboardDateKey(e.target.value);
+                    }
+                  }}
+                  aria-label="Select task date"
+                  className="bg-transparent font-mono text-xs text-white focus:outline-none [color-scheme:dark]"
+                />
+              </label>
+
+              {isChecklistPastDay && state.recurringTasks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleLoadRoutinesIntoPastDay(targetChecklistDate)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/25 bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-white/20"
+                >
+                  <Repeat className="h-3 w-3" aria-hidden="true" />
+                  <span>Load Routines</span>
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={() => setDashboardDateKey(todayKey)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                  !isChecklistPastDay
-                    ? 'bg-[#0E4E7B] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
-              >
-                Today
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const next = shiftDateKey(targetChecklistDate, 1);
-                  if (next <= todayKey) setDashboardDateKey(next);
-                }}
-                disabled={!isChecklistPastDay}
-                title="Go to next day"
-                aria-label="Next day"
-                className="rounded-md p-1.5 text-slate-600 transition-colors hover:bg-white hover:text-slate-900 disabled:opacity-35 disabled:hover:bg-transparent dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-white"
-              >
-                <ChevronRight className="h-3.5 w-3.5" />
-              </button>
+              {isChecklistPastDay && (
+                <button
+                  type="button"
+                  onClick={() => setDashboardDateKey(todayKey)}
+                  className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-[#06080D] transition-colors hover:bg-amber-300"
+                >
+                  Back to Today
+                </button>
+              )}
             </div>
-
-            <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-              <Calendar className="h-3.5 w-3.5 text-[#0E4E7B]" aria-hidden="true" />
-              <input
-                type="date"
-                max={todayKey}
-                value={targetChecklistDate}
-                onChange={(e) => {
-                  if (e.target.value && e.target.value <= todayKey) {
-                    setDashboardDateKey(e.target.value);
-                  }
-                }}
-                aria-label="Select task date"
-                className="bg-transparent font-mono text-xs text-slate-800 focus:outline-none dark:text-slate-100"
-              />
-            </label>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 text-xs">
-            <span className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300">
-              <span className="font-semibold text-slate-900 dark:text-slate-100">
-                {formatReadableDate(targetChecklistDate, todayKey)}
-              </span>
-              <span className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="font-mono tabular-nums">
-                {dayDoneCount}/{checklistSourceTasks.length} ({dayRate}%)
-              </span>
-              <span className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="inline-flex items-center gap-1 font-mono tabular-nums font-medium text-slate-800 dark:text-slate-100">
-                <Clock className="h-3 w-3 text-[#0E4E7B]" aria-hidden="true" />
-                {formatShortHoursMinutes(dayTotalTimeSeconds)}
-              </span>
-            </span>
-
-            {isChecklistPastDay && state.recurringTasks.length > 0 && (
-              <button
-                type="button"
-                onClick={() => handleLoadRoutinesIntoPastDay(targetChecklistDate)}
-                className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-xs font-medium text-sky-900 transition-colors hover:bg-sky-100 dark:border-sky-800 dark:bg-slate-900 dark:text-sky-200"
-              >
-                <Repeat className="h-3 w-3" aria-hidden="true" />
-                <span>Load Routines</span>
-              </button>
-            )}
-
-            {isChecklistPastDay && (
-              <button
-                type="button"
-                onClick={() => setDashboardDateKey(todayKey)}
-                className="rounded-lg bg-[#0E4E7B] px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#135D90]"
-              >
-                Back to Today
-              </button>
-            )}
-          </div>
-        </div>
+        </section>
 
         {/* Post-Midnight Continuation Notice (12:00 AM - 05:59 AM) */}
         <AnimatePresence>
@@ -2945,15 +2945,15 @@ export default function App() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/80 px-4 py-3 text-xs text-indigo-950 dark:border-indigo-900/60 dark:bg-indigo-950/35 dark:text-indigo-100"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/80 px-4 py-3 text-xs text-slate-900 dark:border-sky-900/60 dark:bg-sky-950/35 dark:text-sky-100"
               >
                 <div className="flex items-start gap-2.5">
-                  <Moon className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                  <Moon className="mt-0.5 h-4 w-4 shrink-0 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
                   <div>
                     <p className="font-semibold">
                       Past midnight · Continue yesterday&apos;s session
                     </p>
-                    <p className="mt-0.5 text-indigo-800 dark:text-indigo-300">
+                    <p className="mt-0.5 text-slate-600 dark:text-sky-300">
                       {allYesterdayTicked || allTodayTicked
                         ? 'All tasks are ticked for that day — you can still switch to Yesterday and continue timing any task.'
                         : 'Working past 12:00 AM? Open Yesterday to continue running your timer on yesterday’s tasks.'}
@@ -2965,7 +2965,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setDashboardDateKey(yesterdayKey)}
-                    className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-700"
+                    className="rounded-lg bg-[#0E4E7B] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#135D90]"
                   >
                     Continue Yesterday
                   </button>
@@ -2973,7 +2973,7 @@ export default function App() {
                     type="button"
                     onClick={() => setMidnightNoticeDismissed(true)}
                     aria-label="Dismiss post-midnight suggestion"
-                    className="rounded-lg p-1 text-indigo-500 hover:bg-indigo-100 hover:text-indigo-900 dark:hover:bg-indigo-900/50 dark:hover:text-indigo-200"
+                    className="rounded-lg p-1 text-slate-500 hover:bg-sky-100 hover:text-slate-900 dark:text-sky-400 dark:hover:bg-sky-900/50 dark:hover:text-sky-100"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -3065,10 +3065,10 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* Inline Quick Add Bar */}
+        {/* Open Inline Quick Add Bar */}
         <form
           onSubmit={handleQuickAddSubmit}
-          className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
+          className="border-b border-slate-200/80 pb-4 dark:border-slate-800"
         >
           <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center">
             <input
@@ -3143,8 +3143,8 @@ export default function App() {
           </div>
         </form>
 
-        {/* Clean Single-Row Filters & Sort Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+        {/* Open Single-Row Filters & Sort Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pb-1">
           <div
             role="group"
             aria-label="Filter by status"
@@ -3230,7 +3230,7 @@ export default function App() {
 
       {/* Checklist Rows */}
       {filteredTasks.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white/70 px-6 py-12 text-center dark:border-slate-800 dark:bg-slate-900/50">
+        <div className="rounded-xl border border-dashed border-slate-300 bg-white/70 px-6 py-8 dark:border-slate-800 dark:bg-slate-900/50">
           <p className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
             {checklistSourceTasks.length === 0
               ? isChecklistPastDay
@@ -3485,11 +3485,7 @@ export default function App() {
         </AnimatePresence>
 
         <div className="flex flex-1 flex-col lg:flex-row">
-          <main
-            className={`min-w-0 flex-1 px-4 py-5 sm:px-6 lg:px-7 ${
-              showRightSummaryRail ? '' : 'mx-auto w-full max-w-7xl'
-            }`}
-          >
+          <main className="min-w-0 flex-1 w-full px-4 py-5 sm:px-6 lg:px-7">
             <motion.div
               key={activeTab}
               initial={{ opacity: 0, y: 6 }}
@@ -3609,28 +3605,51 @@ export default function App() {
               )}
 
               {activeTab === 'notes' && (
-                <div className="mx-auto max-w-3xl space-y-5">
-                  <DailyReflectionCard
-                    dateKey={todayKey}
-                    todayKey={todayKey}
-                    reflection={state.dailyReflectionsByDate[todayKey]}
-                    tasks={unifiedTasks}
-                    goals={state.weeklyGoals}
-                    privacyBlur={state.settings.privacyBlur}
-                    onUpdateReflection={handleUpdateReflection}
-                  />
-                  <WaterTrackerCard
-                    todayKey={todayKey}
-                    waterEntry={state.waterByDate[todayKey]}
-                    onUpdateWater={handleUpdateWater}
-                  />
-                  <DailyNotesPanel
-                    todayKey={todayKey}
-                    notesByDate={state.notesByDate}
-                    privacyBlur={state.settings.privacyBlur}
-                    onUpdateNote={handleUpdateNote}
-                    onClearNote={handleClearNote}
-                  />
+                <div className="w-full space-y-7">
+                  <section className="rounded-2xl border border-[#135D90]/40 bg-gradient-to-r from-[#06080D] via-[#0E4E7B] to-[#135D90] px-6 py-5 text-white shadow-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <h2 className="font-display text-lg font-bold tracking-tight text-white">
+                          Daily Notes
+                        </h2>
+                        <p className="mt-0.5 text-xs text-sky-100/85">
+                          Reflection, scratchpad notes, and hydration tracking.
+                        </p>
+                      </div>
+                      <span className="font-mono text-xs font-semibold tabular-nums text-amber-300">
+                        {formatReadableDate(todayKey, todayKey)} · {todayKey}
+                      </span>
+                    </div>
+                  </section>
+
+                  <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+                    <div className="space-y-7 lg:col-span-8">
+                      <DailyReflectionCard
+                        dateKey={todayKey}
+                        todayKey={todayKey}
+                        reflection={state.dailyReflectionsByDate[todayKey]}
+                        tasks={unifiedTasks}
+                        goals={state.weeklyGoals}
+                        privacyBlur={state.settings.privacyBlur}
+                        onUpdateReflection={handleUpdateReflection}
+                      />
+                      <DailyNotesPanel
+                        todayKey={todayKey}
+                        notesByDate={state.notesByDate}
+                        privacyBlur={state.settings.privacyBlur}
+                        onUpdateNote={handleUpdateNote}
+                        onClearNote={handleClearNote}
+                      />
+                    </div>
+
+                    <div className="border-t border-slate-200/80 pt-7 lg:col-span-4 lg:border-t-0 lg:border-l lg:pl-7 lg:pt-0 dark:border-slate-800">
+                      <WaterTrackerCard
+                        todayKey={todayKey}
+                        waterEntry={state.waterByDate[todayKey]}
+                        onUpdateWater={handleUpdateWater}
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
 

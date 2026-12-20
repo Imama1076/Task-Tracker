@@ -1,4 +1,4 @@
-import { BookOpen, CheckCircle2, Sparkles } from 'lucide-react';
+import { CheckCircle2, FileText } from 'lucide-react';
 import { DailyReflectionEntry, UnifiedTaskView, WeeklyGoal } from '../types/tracker';
 import { formatReadableDate } from '../utils/date';
 import { formatShortHoursMinutes } from '../utils/storage';
@@ -79,22 +79,19 @@ export function DailyReflectionCard({
 
   return (
     <section
-      aria-label="Daily Learning and Reflection"
-      className="rounded-2xl border border-slate-200/90 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+      aria-label="Daily Reflection"
+      className="border-b border-slate-200/80 pb-7 dark:border-slate-800"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#0E4E7B]/10 text-[#0E4E7B] dark:bg-sky-500/15 dark:text-sky-300">
-            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
+        <div className="min-w-0">
+          <div className="flex items-baseline gap-2.5">
             <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
-              Daily Learning &amp; What I Did ({dayLabel})
+              Daily Reflection
             </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Aaj kya seekha aur aaj kya kiya — saved automatically in your browser.
+            <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+              {dayLabel}
               {updatedLabel ? ` · Saved ${updatedLabel}` : ''}
-            </p>
+            </span>
           </div>
         </div>
 
@@ -102,30 +99,29 @@ export function DailyReflectionCard({
           <button
             type="button"
             onClick={handleAutoFillSummary}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-[#0E4E7B] transition-colors hover:border-[#0E4E7B] hover:bg-sky-50 dark:border-slate-700 dark:bg-slate-800 dark:text-sky-300 dark:hover:bg-sky-950/50 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-[#0E4E7B] transition-colors hover:border-[#0E4E7B] hover:bg-sky-50 dark:border-slate-700 dark:bg-slate-800 dark:text-sky-300 dark:hover:bg-sky-950/50 whitespace-nowrap shrink-0"
           >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Auto-fill from Today</span>
           </button>
         )}
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-2">
         <div>
           <label
             htmlFor={`reflection-learned-${dateKey}`}
-            className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200"
+            className="block text-xs font-semibold text-slate-800 dark:text-slate-200"
           >
-            <BookOpen className="h-3.5 w-3.5 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
-            <span>What I Learned Today (Aaj kya seekha)</span>
+            What I Learned
           </label>
           <textarea
             id={`reflection-learned-${dateKey}`}
-            rows={4}
+            rows={5}
             value={learnedValue}
             onChange={(e) => onUpdateReflection(dateKey, { learned: e.target.value })}
-            placeholder="Write new concepts, insights, mistakes you fixed, or lessons learned today..."
-            className={`mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-[#0E4E7B] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-100 ${
+            placeholder="Key concepts, insights, or fixes from today..."
+            className={`mt-2 w-full resize-y rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-[#0E4E7B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0E4E7B]/15 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-100 dark:focus:border-sky-400 ${
               privacyBlur ? 'blur-[4px] focus:blur-none' : ''
             }`}
           />
@@ -140,15 +136,15 @@ export function DailyReflectionCard({
               className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
               aria-hidden="true"
             />
-            <span>What I Did Today (Aaj kya kiya)</span>
+            <span>What I Did</span>
           </label>
           <textarea
             id={`reflection-did-${dateKey}`}
-            rows={4}
+            rows={5}
             value={didValue}
             onChange={(e) => onUpdateReflection(dateKey, { didToday: e.target.value })}
-            placeholder="Summarize your main work, progress, and accomplishments for the day..."
-            className={`mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-[#0E4E7B] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-100 ${
+            placeholder="Main work, progress, and finished items..."
+            className={`mt-2 w-full resize-y rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-[#0E4E7B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0E4E7B]/15 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-100 dark:focus:border-sky-400 ${
               privacyBlur ? 'blur-[4px] focus:blur-none' : ''
             }`}
           />

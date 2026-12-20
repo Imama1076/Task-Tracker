@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
   ArrowLeftRight,
+  Award,
   Briefcase,
   Check,
   ChevronDown,
@@ -17,7 +18,6 @@ import {
   Plus,
   Repeat,
   RotateCcw,
-  Sparkles,
   TimerReset,
   Trash2,
   X,
@@ -458,7 +458,7 @@ export function TaskItem({
                 {task.hasTodayOverride && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="font-medium text-indigo-600 dark:text-indigo-400">
+                    <span className="font-medium text-[#0E4E7B] dark:text-sky-400">
                       Modified for today
                     </span>
                   </>
@@ -513,7 +513,7 @@ export function TaskItem({
                           title={meta.hint}
                           className={`inline-flex items-center gap-1 font-semibold hover:underline ${meta.textClass}`}
                         >
-                          <Sparkles className="h-3 w-3" aria-hidden="true" />
+                          <Award className="h-3 w-3" aria-hidden="true" />
                           <span>{meta.label}</span>
                         </button>
                       </>
@@ -532,7 +532,7 @@ export function TaskItem({
                     className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/90 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/70"
                   >
                     <div className="flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-300">
-                      <Sparkles className="h-3.5 w-3.5 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
+                      <Award className="h-3.5 w-3.5 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
                       <span className="font-medium">How well did you perform &amp; learn?</span>
                     </div>
 
@@ -730,7 +730,7 @@ export function TaskItem({
                   : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
               }`}
             >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <Award className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">
                 {getPerformanceMeta(task.performanceRating)?.shortLabel ?? 'Rate'}
               </span>

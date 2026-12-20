@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { Coffee, Minus, Pause, Play, Plus, Sparkles, X } from 'lucide-react';
+import { CheckCircle2, Coffee, Minus, Pause, Play, Plus, X } from 'lucide-react';
 import { formatShortHoursMinutes } from '../utils/storage';
 
 export interface ActiveBreakSession {
@@ -171,9 +171,9 @@ export function BreakTimerBanner({
         <div className="flex items-center gap-3 min-w-0">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-amber-300">
             {session.completed ? (
-              <Sparkles className="h-4.5 w-4.5 animate-pulse" aria-hidden="true" />
+              <CheckCircle2 className="h-4.5 w-4.5" aria-hidden="true" />
             ) : (
-              <Coffee className="h-4.5 w-4.5 animate-ambient-float" aria-hidden="true" />
+              <Coffee className="h-4.5 w-4.5" aria-hidden="true" />
             )}
           </div>
 

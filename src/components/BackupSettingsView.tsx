@@ -185,18 +185,30 @@ export function BackupSettingsView({
   ).length;
 
   return (
-    <div className="space-y-6">
-      <div className="border-b border-slate-200 pb-5 dark:border-slate-800">
-        <h2 className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-          Backup, Privacy &amp; Settings
-        </h2>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Your tasks never leave your browser. Nothing personal is stored in source files or public repositories.
-        </p>
-      </div>
+    <div className="space-y-7">
+      <section className="rounded-2xl border border-[#135D90]/40 bg-gradient-to-r from-[#06080D] via-[#0E4E7B] to-[#135D90] px-6 py-5 text-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="font-display text-lg font-bold tracking-tight text-white">
+              Backup, Privacy &amp; Settings
+            </h2>
+            <p className="mt-0.5 text-xs text-sky-100/85">
+              Manage appearance, break intervals, device lock, and backups.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleDownloadBackup}
+            className="inline-flex items-center gap-2 rounded-lg bg-amber-400 px-4 py-2 text-xs font-bold text-[#06080D] transition-colors hover:bg-amber-300 whitespace-nowrap shrink-0"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Export JSON Backup</span>
+          </button>
+        </div>
+      </section>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+        <section className="space-y-5">
           <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
             Appearance &amp; Workflow Rules
           </h3>
@@ -547,22 +559,13 @@ export function BackupSettingsView({
           </div>
         </section>
 
-        {/* JSON Export / Import */}
-        <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        {/* JSON Restore */}
+        <section className="space-y-5 border-t border-slate-200/80 pt-6 lg:border-t-0 lg:border-l lg:pl-8 lg:pt-0 dark:border-slate-800">
           <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-            JSON Export &amp; Restore
+            Restore from JSON Backup
           </h3>
 
-          <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
-            <button
-              type="button"
-              onClick={handleDownloadBackup}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#0E4E7B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#135D90]"
-            >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Export JSON Backup</span>
-            </button>
-
+          <div className="flex flex-wrap items-center gap-3 border-t border-slate-200/70 pt-4 dark:border-slate-800">
             <input
               ref={fileInputRef}
               type="file"
@@ -573,7 +576,7 @@ export function BackupSettingsView({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#0E4E7B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#135D90]"
             >
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Import JSON File</span>

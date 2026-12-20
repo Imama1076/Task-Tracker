@@ -38,15 +38,15 @@ export function DailyNotesPanel({
     return () => window.clearInterval(id);
   }, [note?.updatedAt]);
 
-  const savedLabel = note?.updatedAt ? formatTimeAgoOrClock(note.updatedAt) : 'Auto-saves locally';
+  const savedLabel = note?.updatedAt ? formatTimeAgoOrClock(note.updatedAt) : 'Empty note';
   const charCount = content.length;
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+    <section className="pt-1">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <NotebookPen className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-          <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <NotebookPen className="h-4 w-4 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
+          <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
             Daily Scratchpad
           </h2>
         </div>
@@ -82,11 +82,11 @@ export function DailyNotesPanel({
 
       <textarea
         aria-label={`Daily notes for ${selectedDateKey}`}
-        rows={6}
+        rows={7}
         value={content}
         onChange={(e) => onUpdateNote(selectedDateKey, e.target.value)}
-        placeholder="Jot down thoughts, blockers, reminders, or reflections for this day..."
-        className={`mt-3.5 w-full resize-y rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm leading-relaxed text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-800 dark:bg-slate-950/70 dark:text-slate-200 dark:placeholder:text-slate-500 dark:focus:border-indigo-400 dark:focus:bg-slate-950 transition-[filter] duration-150 ${
+        placeholder="Jot down thoughts, blockers, reminders, or quick notes..."
+        className={`mt-3.5 w-full resize-y rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm leading-relaxed text-slate-800 placeholder:text-slate-400 focus:border-[#0E4E7B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0E4E7B]/15 dark:border-slate-800 dark:bg-slate-950/70 dark:text-slate-200 dark:placeholder:text-slate-500 dark:focus:border-sky-400 dark:focus:bg-slate-950 transition-[filter] duration-150 ${
           privacyBlur ? 'blur-[5px] select-none' : ''
         }`}
       />

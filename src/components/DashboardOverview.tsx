@@ -4,13 +4,13 @@ import {
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
+  BarChart3,
   Calendar,
   ChevronLeft,
   ChevronRight,
   Clock,
   Flame,
   Minus,
-  Sparkles,
 } from 'lucide-react';
 import { DailyHistoryEntry, UnifiedTaskView } from '../types/tracker';
 import {
@@ -273,9 +273,9 @@ export function DashboardOverview({
   const selectedLabel = formatReadableDate(selectedDateKey, todayKey);
 
   return (
-    <div className="space-y-5">
-      {/* Unified Day Switcher & Analytics Controls */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200/90 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900">
+    <div className="space-y-7">
+      {/* Open Day Switcher & Analytics Controls */}
+      <div className="flex flex-col gap-3 border-b border-slate-200/80 pb-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="inline-flex items-center gap-0.5 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
             <button
@@ -365,121 +365,40 @@ export function DashboardOverview({
           )}
         </div>
 
-        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
-          <input
-            type="checkbox"
-            checked={assumeZeroForUntrackedTasks}
-            onChange={(e) => onToggleAssumeZero(e.target.checked)}
-            className="h-4 w-4 rounded border-slate-300 text-[#0E4E7B] accent-[#0E4E7B] focus:ring-[#0E4E7B]"
-          />
-          <span className="font-medium whitespace-nowrap">Assume 0m for untracked</span>
-        </label>
+        <div className="flex flex-wrap items-center gap-4">
+          {activeTimerTaskTitle && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0E4E7B] dark:text-sky-300">
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className={`max-w-[160px] truncate ${privacyBlur ? 'blur-[4px] select-none' : ''}`}>
+                Running: {activeTimerTaskTitle}
+              </span>
+            </span>
+          )}
+
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+            <input
+              type="checkbox"
+              checked={assumeZeroForUntrackedTasks}
+              onChange={(e) => onToggleAssumeZero(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-[#0E4E7B] accent-[#0E4E7B] focus:ring-[#0E4E7B]"
+            />
+            <span className="font-medium whitespace-nowrap">Assume 0m for untracked</span>
+          </label>
+
+          <button
+            type="button"
+            onClick={onOpenTasksTab}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0E4E7B] hover:underline dark:text-sky-400 whitespace-nowrap shrink-0"
+          >
+            <span>Open Daily Tasks</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
-      {/* Welcome Focus Banner + Animated Line-Art Workspace Illustration */}
-      <motion.section
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-        className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white px-6 py-5 dark:border-slate-800 dark:bg-slate-900"
-      >
-        <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
-          <div className="max-w-md space-y-2.5">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              {selectedLabel} · <span className="font-mono tabular-nums">{streak.current}d</span> streak
-            </p>
-            <h2 className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 text-balance">
-              Your Daily Task &amp; Learning Workspace
-            </h2>
-            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-              {total === 0
-                ? 'Add your tasks for today, track focused time, and rate how deeply you performed each one.'
-                : `${positiveDone} of ${total} tasks done · ${formatShortHoursMinutes(
-                    totalTrackedSelectedSeconds
-                  )} tracked · ${
-                    perfSummary.ratedCount > 0
-                      ? `${perfSummary.averageScore}% learning & effort depth`
-                      : 'Rate your tasks to measure what you learned'
-                  }`}
-            </p>
-            <div className="pt-1 flex flex-wrap items-center gap-3">
-              <motion.button
-                type="button"
-                whileHover={{ y: -1 }}
-                whileTap={{ scale: 0.97 }}
-                onClick={onOpenTasksTab}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#0E4E7B] px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#135D90]"
-              >
-                <span>Open Daily Tasks</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </motion.button>
-
-              {activeTimerTaskTitle && (
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0E4E7B] dark:text-sky-300">
-                  <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span className={privacyBlur ? 'blur-[4px] select-none' : ''}>
-                    Running: {activeTimerTaskTitle}
-                  </span>
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Crisp Ocean-Blue & Ink Vector Scene matching reference illustration */}
-          <div className="hidden sm:block shrink-0 pr-2" aria-hidden="true">
-            <svg width="210" height="122" viewBox="0 0 210 122" fill="none">
-              {/* Floating calendar behind */}
-              <g className="animate-ambient-float">
-                <rect
-                  x="26"
-                  y="14"
-                  width="64"
-                  height="46"
-                  rx="6"
-                  fill="#F8FAFC"
-                  stroke="#CBD5E1"
-                  strokeWidth="1.2"
-                />
-                <line x1="26" y1="27" x2="90" y2="27" stroke="#CBD5E1" strokeWidth="1" />
-                <rect x="34" y="34" width="9" height="9" rx="2" fill="#0E4E7B" />
-                <rect x="48" y="34" width="9" height="9" rx="2" fill="#E2E8F0" />
-                <rect x="62" y="34" width="9" height="9" rx="2" fill="#E2E8F0" />
-                <rect x="48" y="46" width="9" height="9" rx="2" fill="#E08E26" />
-              </g>
-
-              {/* Soft Wall Clock */}
-              <circle cx="164" cy="40" r="22" stroke="#E2E8F0" strokeWidth="1.5" fill="#FFFFFF" />
-              <line x1="164" y1="40" x2="164" y2="27" stroke="#94A3B8" strokeWidth="1.6" strokeLinecap="round" />
-              <line x1="164" y1="40" x2="174" y2="45" stroke="#0E4E7B" strokeWidth="1.6" strokeLinecap="round" />
-
-              {/* Desk & Laptop */}
-              <path d="M56 112L70 84H126L114 112H56Z" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1.5" strokeLinejoin="round" />
-              <circle cx="92" cy="98" r="3" fill="#0E4E7B" />
-
-              {/* Person in Deep Ocean-Blue Suit */}
-              <path
-                d="M110 84C112 67 124 58 139 58C154 58 164 68 165 88L158 112H115L110 84Z"
-                fill="#0E4E7B"
-              />
-              {/* Shirt & Tie */}
-              <path d="M132 58L139 76L146 58H132Z" fill="#FFFFFF" />
-              <path d="M139 62L142 74L139 84L136 74L139 62Z" fill="#38BDF8" />
-              {/* Head & Hair */}
-              <circle cx="139" cy="42" r="12" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1.5" />
-              <path
-                d="M126 39C126 29 135 24 146 27C152 29 154 35 151 41C146 37 136 37 126 39Z"
-                fill="#06080D"
-              />
-              {/* Baseline */}
-              <line x1="18" y1="112" x2="196" y2="112" stroke="#CBD5E1" strokeWidth="1.2" strokeLinecap="round" />
-            </svg>
-          </div>
-        </div>
-      </motion.section>
-
-      {/* Primary Row: Full-Timeline Line Graph (8 cols) + Bold Ocean-Blue Dual Card (4 cols) */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 lg:col-span-8 dark:border-slate-800 dark:bg-slate-900">
+      {/* Primary Row: Open Full-Timeline Line Graph (8 cols) + Bold Ocean-Blue Dual Highlight (4 cols) */}
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-stretch">
+        <section className="lg:col-span-8">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
@@ -792,10 +711,10 @@ export function DashboardOverview({
         </section>
       </div>
 
-      {/* Bottom Row: 7-Day Vertical Bars & Pace (6 cols) + Learning & Task Quality Breakdown (6 cols) */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      {/* Bottom Row: Open Hairline-Divided Weekly Pace (6 cols) + Effort & Learning Quality (6 cols) */}
+      <div className="grid grid-cols-1 gap-8 border-t border-slate-200/80 pt-7 lg:grid-cols-12 dark:border-slate-800">
         {/* 7-Day Vertical Bars + Pace Stats */}
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 lg:col-span-6 dark:border-slate-800 dark:bg-slate-900">
+        <section className="lg:col-span-6">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -909,10 +828,10 @@ export function DashboardOverview({
         </section>
 
         {/* Learning & Effort Quality Breakdown + Activity Time */}
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 lg:col-span-6 dark:border-slate-800 dark:bg-slate-900">
+        <section className="border-t border-slate-200/80 pt-6 lg:col-span-6 lg:border-t-0 lg:border-l lg:pl-8 lg:pt-0 dark:border-slate-800">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
+              <BarChart3 className="h-4 w-4 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
                 Effort &amp; Learning Quality ({selectedLabel})
               </h2>
@@ -923,8 +842,8 @@ export function DashboardOverview({
             </span>
           </div>
 
-          {/* 4-Level Effort Distribution */}
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {/* 4-Level Effort Distribution (Open columns, no nested boxes) */}
+          <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
             {[...PERFORMANCE_OPTIONS].reverse().map((opt) => {
               const count = perfSummary.counts[opt.value];
               const pct =
@@ -932,14 +851,11 @@ export function DashboardOverview({
                   ? Math.round((count / perfSummary.ratedCount) * 100)
                   : 0;
               return (
-                <div
-                  key={opt.value}
-                  className="rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-slate-800/70"
-                >
-                  <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate">
+                <div key={opt.value} className="space-y-1">
+                  <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
                     {opt.shortLabel}
                   </p>
-                  <p className="mt-1 font-mono text-lg font-bold tabular-nums text-slate-900 dark:text-slate-50">
+                  <p className="font-mono text-lg font-bold tabular-nums text-slate-900 dark:text-slate-50">
                     {count}
                   </p>
                   <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">

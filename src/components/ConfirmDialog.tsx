@@ -62,7 +62,7 @@ export function ConfirmDialog({
                   className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
                     variant === 'danger'
                       ? 'bg-red-50 text-red-600 dark:bg-red-950/60 dark:text-red-400'
-                      : 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400'
+                      : 'bg-sky-50 text-[#0E4E7B] dark:bg-sky-950/60 dark:text-sky-300'
                   }`}
                 >
                   <AlertTriangle className="h-4 w-4" aria-hidden="true" />
@@ -103,7 +103,7 @@ export function ConfirmDialog({
                 className={`rounded-lg px-4 py-2 text-xs font-semibold text-white transition-colors active:scale-[0.98] whitespace-nowrap shrink-0 ${
                   variant === 'danger'
                     ? 'bg-red-600 hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-500'
-                    : 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600'
+                    : 'bg-[#0E4E7B] hover:bg-[#135D90] dark:bg-[#0E4E7B] dark:hover:bg-[#135D90]'
                 }`}
               >
                 {confirmLabel}

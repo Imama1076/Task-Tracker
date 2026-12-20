@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { ArrowRight, CheckCircle2, Clock, Sparkles } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, TrendingUp } from 'lucide-react';
 import { TaskPerformanceRating, UnifiedTaskView } from '../types/tracker';
 import { formatReadableDate } from '../utils/date';
 import {
@@ -240,7 +240,7 @@ export function DaySummaryRail({
           </div>
 
           <p className="mt-2.5 flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-400">
-            <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
+            <TrendingUp className="h-3.5 w-3.5 shrink-0 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
             <span>{perfSummary.insightLabel}</span>
           </p>
         </div>

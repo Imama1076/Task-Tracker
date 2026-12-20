@@ -89,75 +89,79 @@ export function DayOverridesView({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header & Date Selector */}
-      <div className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-end sm:justify-between dark:border-slate-800">
-        <div>
-          <h2 className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-            Day-Specific Schedule &amp; Overrides
-          </h2>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Add tasks for a specific calendar day or customize/pause a recurring routine for one particular date without changing future days.
-          </p>
-        </div>
+    <div className="space-y-7">
+      {/* Themed Header & Date Selector */}
+      <section className="rounded-2xl border border-[#135D90]/40 bg-gradient-to-r from-[#06080D] via-[#0E4E7B] to-[#135D90] px-6 py-5 text-white shadow-sm">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <h2 className="font-display text-lg font-bold tracking-tight text-white">
+              Day-Specific Schedule &amp; Overrides
+            </h2>
+            <p className="mt-0.5 text-xs text-sky-100/85">
+              Schedule tasks for one date or adjust a daily routine without affecting future days.
+            </p>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setSelectedDate(shiftDateKey(todayKey, -1))}
-            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-              selectedDate === shiftDateKey(todayKey, -1)
-                ? 'border-[#0E4E7B] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
-            }`}
-          >
-            Yesterday
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelectedDate(todayKey)}
-            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-              selectedDate === todayKey
-                ? 'border-[#0E4E7B] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
-            }`}
-          >
-            Today
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelectedDate(shiftDateKey(todayKey, 1))}
-            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-              selectedDate === shiftDateKey(todayKey, 1)
-                ? 'border-[#0E4E7B] bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
-            }`}
-          >
-            Tomorrow
-          </button>
-          <input
-            type="date"
-            aria-label="Choose specific date"
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value || todayKey)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-          />
-          <button
-            type="button"
-            onClick={() => setConfirmDeleteOpen(true)}
-            title={`Remove all tasks, overrides, and logs for ${selectedDate}`}
-            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50/70 px-3 py-1.5 text-xs font-medium text-red-700 transition-colors hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-950/70"
-          >
-            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Remove Day</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-0.5 rounded-lg bg-white/10 p-1 backdrop-blur-xs">
+              <button
+                type="button"
+                onClick={() => setSelectedDate(shiftDateKey(todayKey, -1))}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  selectedDate === shiftDateKey(todayKey, -1)
+                    ? 'bg-white text-[#06080D] shadow-xs'
+                    : 'text-sky-100 hover:bg-white/15 hover:text-white'
+                }`}
+              >
+                Yesterday
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedDate(todayKey)}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  selectedDate === todayKey
+                    ? 'bg-amber-400 font-semibold text-[#06080D] shadow-xs'
+                    : 'text-sky-100 hover:bg-white/15 hover:text-white'
+                }`}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedDate(shiftDateKey(todayKey, 1))}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  selectedDate === shiftDateKey(todayKey, 1)
+                    ? 'bg-white text-[#06080D] shadow-xs'
+                    : 'text-sky-100 hover:bg-white/15 hover:text-white'
+                }`}
+              >
+                Tomorrow
+              </button>
+            </div>
+            <input
+              type="date"
+              aria-label="Choose specific date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value || todayKey)}
+              className="rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 font-mono text-xs text-white focus:outline-none [color-scheme:dark]"
+            />
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteOpen(true)}
+              title={`Remove all tasks, overrides, and logs for ${selectedDate}`}
+              className="inline-flex items-center gap-1 rounded-lg border border-red-300/40 bg-red-500/20 px-3 py-1.5 text-xs font-medium text-red-100 transition-colors hover:bg-red-500/35"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Remove Day</span>
+            </button>
+          </div>
         </div>
-      </div>
+      </section>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
         {/* Left: Schedule One-Off Task for Selected Date */}
-        <section className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-6 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+        <section className="lg:col-span-6">
+          <div className="flex items-center gap-2 border-b border-slate-200/80 pb-3 dark:border-slate-800">
             <CalendarDays className="h-4 w-4 text-[#0E4E7B]" aria-hidden="true" />
             <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
               Tasks Scheduled for {formatFullDate(selectedDate)}
@@ -275,8 +279,8 @@ export function DayOverridesView({
         </section>
 
         {/* Right: Recurring Daily Routine Overrides for Selected Date */}
-        <section className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-6 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+        <section className="border-t border-slate-200/80 pt-6 lg:col-span-6 lg:border-t-0 lg:border-l lg:pl-8 lg:pt-0 dark:border-slate-800">
+          <div className="flex items-center gap-2 border-b border-slate-200/80 pb-3 dark:border-slate-800">
             <Repeat className="h-4 w-4 text-[#0E4E7B]" aria-hidden="true" />
             <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
               Recurring Routine Overrides ({selectedDate})
@@ -370,7 +374,7 @@ export function DayOverridesView({
                               effective.priority.slice(1)}{' '}
                             priority
                             {effective.hasTodayOverride && (
-                              <span className="ml-1.5 font-medium text-indigo-600 dark:text-indigo-400">
+                              <span className="ml-1.5 font-medium text-[#0E4E7B] dark:text-sky-400">
                                 · {effective.hiddenForDay ? 'Paused on this date' : 'Custom override active'}
                               </span>
                             )}
