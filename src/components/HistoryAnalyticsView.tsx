@@ -271,7 +271,7 @@ export function HistoryAnalyticsView({
           </div>
 
           {!selectedEntry || selectedEntry.tasks.length === 0 ? (
-            <p className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+            <p className="py-6 text-xs text-slate-500 dark:text-slate-400">
               No tasks logged on this date.
             </p>
           ) : (
@@ -404,18 +404,18 @@ export function HistoryAnalyticsView({
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                  <th className="py-2 font-medium">Date</th>
-                  <th className="py-2 text-right font-medium">Done</th>
-                  <th className="py-2 text-right font-medium">Alt</th>
-                  <th className="py-2 text-right font-medium">Justified</th>
-                  <th className="py-2 text-right font-medium">Rate</th>
-                  <th className="py-2 pr-2 text-right font-medium">Action</th>
+                  <th className="py-2.5 pl-3 font-medium">Date</th>
+                  <th className="py-2.5 text-right font-medium">Done</th>
+                  <th className="py-2.5 text-right font-medium">Alt</th>
+                  <th className="py-2.5 text-right font-medium">Justified</th>
+                  <th className="py-2.5 text-right font-medium">Rate</th>
+                  <th className="py-2.5 pr-3 text-right font-medium">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {allRecordedDatesDesc.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-500">
+                    <td colSpan={6} className="py-6 pl-3 text-slate-500">
                       No daily logs recorded yet. Add your first tasks to begin tracking.
                     </td>
                   </tr>
@@ -428,7 +428,7 @@ export function HistoryAnalyticsView({
                         ? 'bg-emerald-500'
                         : row.completionRate >= 50
                         ? 'bg-amber-500'
-                        : 'bg-red-500';
+                        : 'bg-[#0E4E7B]';
 
                     return (
                       <tr
@@ -436,15 +436,25 @@ export function HistoryAnalyticsView({
                         onClick={() => setSelectedDateKey(dateKey)}
                         className={`cursor-pointer transition-colors ${
                           isSelected
-                            ? 'bg-[#06080D] text-white dark:bg-[#0E4E7B]/35'
-                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                            ? 'bg-sky-50/90 text-slate-900 shadow-[inset_3px_0_0_#0E4E7B] dark:bg-[#0E4E7B]/25 dark:text-slate-100 dark:shadow-[inset_3px_0_0_#38bdf8]'
+                            : 'text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/60'
                         }`}
                       >
-                        <td className="py-2.5 pl-2 font-medium">
-                          {formatReadableDate(dateKey, todayKey)}
+                        <td className="py-2.5 pl-3 font-medium">
                           <span
-                            className={`ml-1.5 font-mono text-[11px] ${
-                              isSelected ? 'text-slate-300' : 'text-slate-400'
+                            className={
+                              isSelected
+                                ? 'font-semibold text-[#0E4E7B] dark:text-sky-300'
+                                : 'text-slate-900 dark:text-slate-100'
+                            }
+                          >
+                            {formatReadableDate(dateKey, todayKey)}
+                          </span>
+                          <span
+                            className={`ml-1.5 font-mono text-[11px] tabular-nums ${
+                              isSelected
+                                ? 'text-slate-500 dark:text-sky-200/75'
+                                : 'text-slate-400 dark:text-slate-500'
                             }`}
                           >
                             {dateKey}
@@ -461,16 +471,28 @@ export function HistoryAnalyticsView({
                         </td>
                         <td className="py-2.5 text-right font-mono tabular-nums">
                           <div className="inline-flex items-center gap-2">
-                            <div className="hidden sm:block h-1.5 w-14 overflow-hidden rounded-full bg-slate-200/60 dark:bg-slate-700">
+                            <div
+                              className={`hidden h-1.5 w-14 overflow-hidden rounded-full sm:block ${
+                                isSelected
+                                  ? 'bg-sky-200/80 dark:bg-sky-900/60'
+                                  : 'bg-slate-200/80 dark:bg-slate-700'
+                              }`}
+                            >
                               <div
                                 style={{ width: `${row.completionRate}%` }}
                                 className={`h-full ${barColor}`}
                               />
                             </div>
-                            <span className="font-semibold">{row.completionRate}%</span>
+                            <span
+                              className={`w-8 text-right font-semibold ${
+                                isSelected ? 'text-[#0E4E7B] dark:text-sky-300' : ''
+                              }`}
+                            >
+                              {row.completionRate}%
+                            </span>
                           </div>
                         </td>
-                        <td className="py-2.5 pr-2 text-right">
+                        <td className="py-2.5 pr-3 text-right">
                           <button
                             type="button"
                             onClick={(e) => {
@@ -481,7 +503,7 @@ export function HistoryAnalyticsView({
                             title={`Remove ${formatReadableDate(dateKey, todayKey)} (${dateKey})`}
                             className={`rounded-md p-1.5 transition-colors ${
                               isSelected
-                                ? 'text-slate-300 hover:bg-red-500/20 hover:text-red-300'
+                                ? 'text-slate-500 hover:bg-red-100 hover:text-red-600 dark:text-sky-200/75 dark:hover:bg-red-950/60 dark:hover:text-red-300'
                                 : 'text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/50 dark:hover:text-red-400'
                             }`}
                           >
