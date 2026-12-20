@@ -20,7 +20,6 @@ import {
   BreakTimerBanner,
   playBreakChime,
 } from './components/BreakTimerBanner';
-import { DailyGoalLogsCard } from './components/DailyGoalLogsCard';
 import { DailyNotesPanel } from './components/DailyNotesPanel';
 import { DailyReflectionCard } from './components/DailyReflectionCard';
 import { DashboardOverview } from './components/DashboardOverview';
@@ -40,7 +39,6 @@ import {
   DailyHistoryTaskSnapshot,
   Priority,
   PriorityFilter,
-  QuoteCategory,
   RecurringDayOverride,
   SortOption,
   StatusFilter,
@@ -2664,45 +2662,9 @@ export default function App() {
     showToast('Goal moved to current week.');
   };
 
-  // Quote Generator handlers
+  // Quote Generator handler
   const handleSelectQuote = (quoteId: string) => {
     setState((prev) => ({ ...prev, activeQuoteId: quoteId }));
-  };
-
-  const handleToggleFavoriteQuote = (quoteId: string) => {
-    setState((prev) => {
-      const exists = prev.favoriteQuoteIds.includes(quoteId);
-      return {
-        ...prev,
-        favoriteQuoteIds: exists
-          ? prev.favoriteQuoteIds.filter((id) => id !== quoteId)
-          : [...prev.favoriteQuoteIds, quoteId],
-      };
-    });
-  };
-
-  const handleAddCustomQuote = (payload: {
-    text: string;
-    author: string;
-    category: QuoteCategory;
-  }) => {
-    const newId = createId('qt');
-    setState((prev) => ({
-      ...prev,
-      customQuotes: [{ id: newId, ...payload }, ...prev.customQuotes],
-      activeQuoteId: newId,
-    }));
-    showToast('Personal quote added.');
-  };
-
-  const handleDeleteCustomQuote = (quoteId: string) => {
-    setState((prev) => ({
-      ...prev,
-      customQuotes: prev.customQuotes.filter((q) => q.id !== quoteId),
-      favoriteQuoteIds: prev.favoriteQuoteIds.filter((id) => id !== quoteId),
-      activeQuoteId: prev.activeQuoteId === quoteId ? undefined : prev.activeQuoteId,
-    }));
-    showToast('Custom quote removed.');
   };
 
   // Daily Goal Progress Log handlers
@@ -3371,41 +3333,6 @@ export default function App() {
           </AnimatePresence>
         </div>
       )}
-
-      {/* Daily Quote Generator (Compact inside Daily Tasks) */}
-      <QuoteGeneratorCard
-        dateKey={targetChecklistDate}
-        activeQuoteId={state.activeQuoteId}
-        favoriteQuoteIds={state.favoriteQuoteIds}
-        customQuotes={state.customQuotes}
-        variant="compact"
-        onSelectQuote={handleSelectQuote}
-        onToggleFavorite={handleToggleFavoriteQuote}
-        onAddCustomQuote={handleAddCustomQuote}
-        onDeleteCustomQuote={handleDeleteCustomQuote}
-      />
-
-      {/* Daily Goal Work Log */}
-      <DailyGoalLogsCard
-        dateKey={targetChecklistDate}
-        todayKey={todayKey}
-        goals={state.weeklyGoals}
-        privacyBlur={state.settings.privacyBlur}
-        onAddGoalDailyLog={handleAddGoalDailyLog}
-        onDeleteGoalDailyLog={handleDeleteGoalDailyLog}
-        onOpenWeeklyGoals={() => setActiveTab('weekly')}
-      />
-
-      {/* Daily Learning & Activity Reflection */}
-      <DailyReflectionCard
-        dateKey={targetChecklistDate}
-        todayKey={todayKey}
-        reflection={state.dailyReflectionsByDate[targetChecklistDate]}
-        tasks={checklistSourceTasks}
-        goals={state.weeklyGoals}
-        privacyBlur={state.settings.privacyBlur}
-        onUpdateReflection={handleUpdateReflection}
-      />
     </div>
     );
   };
@@ -3571,6 +3498,12 @@ export default function App() {
             >
               {activeTab === 'dashboard' && (
                 <div className="space-y-5">
+                  <QuoteGeneratorCard
+                    dateKey={dashboardDateKey}
+                    activeQuoteId={state.activeQuoteId}
+                    customQuotes={state.customQuotes}
+                    onSelectQuote={handleSelectQuote}
+                  />
                   <DashboardOverview
                     todayKey={todayKey}
                     selectedDateKey={dashboardDateKey}
@@ -3596,17 +3529,6 @@ export default function App() {
                     }
                     onSelectDateKey={(nextDateKey) => setDashboardDateKey(nextDateKey)}
                     onOpenTasksTab={() => setActiveTab('tasks')}
-                  />
-                  <QuoteGeneratorCard
-                    dateKey={dashboardDateKey}
-                    activeQuoteId={state.activeQuoteId}
-                    favoriteQuoteIds={state.favoriteQuoteIds}
-                    customQuotes={state.customQuotes}
-                    variant="dashboard"
-                    onSelectQuote={handleSelectQuote}
-                    onToggleFavorite={handleToggleFavoriteQuote}
-                    onAddCustomQuote={handleAddCustomQuote}
-                    onDeleteCustomQuote={handleDeleteCustomQuote}
                   />
                 </div>
               )}
