@@ -130,7 +130,9 @@ export interface CustomQuote {
 export interface WeeklyGoal {
   id: string;
   title: string;
-  weekStart: string; // Monday YYYY-MM-DD
+  weekStart: string; // Monday YYYY-MM-DD (used for week grouping / legacy fallback)
+  startDate?: string; // Custom goal start date YYYY-MM-DD
+  endDate?: string; // Custom goal end date YYYY-MM-DD (inclusive)
   priority: Priority;
   category: TaskCategory;
   targetCount: number;

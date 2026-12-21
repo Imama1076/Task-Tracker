@@ -54,6 +54,7 @@ import {
   formatReadableDate,
   getLocalDateKey,
   getWeekStartKey,
+  parseDateKey,
   shiftDateKey,
 } from './utils/date';
 import {
@@ -2495,15 +2496,19 @@ export default function App() {
     }));
   };
 
-  // Weekly goals handlers
+  // Weekly & custom-duration goals handlers
   const handleAddWeeklyGoal = (payload: {
     title: string;
     weekStart: string;
+    startDate: string;
+    endDate: string;
     priority: Priority;
     category: TaskCategory;
     targetCount: number;
   }) => {
     const nowIso = new Date().toISOString();
+    const safeStart = payload.startDate;
+    const safeEnd = payload.endDate < safeStart ? safeStart : payload.endDate;
     setState((prev) => ({
       ...prev,
       weeklyGoals: [
@@ -2512,6 +2517,8 @@ export default function App() {
           id: createId('wg'),
           title: payload.title,
           weekStart: payload.weekStart,
+          startDate: safeStart,
+          endDate: safeEnd,
           priority: payload.priority,
           category: payload.category,
           targetCount: payload.targetCount,
@@ -2521,7 +2528,7 @@ export default function App() {
         },
       ],
     }));
-    showToast('Weekly goal added.');
+    showToast('Goal added.');
   };
 
   const handleUpdateWeeklyProgress = (goalId: string, delta: number) => {
@@ -2617,8 +2624,16 @@ export default function App() {
 
   const handleEditWeeklyGoal = (
     goalId: string,
-    updates: { title: string; priority: Priority; targetCount: number }
+    updates: {
+      title: string;
+      priority: Priority;
+      targetCount: number;
+      startDate: string;
+      endDate: string;
+    }
   ) => {
+    const safeStart = updates.startDate;
+    const safeEnd = updates.endDate < safeStart ? safeStart : updates.endDate;
     setState((prev) => ({
       ...prev,
       weeklyGoals: prev.weeklyGoals.map((g) =>
@@ -2628,12 +2643,15 @@ export default function App() {
               title: updates.title,
               priority: updates.priority,
               targetCount: updates.targetCount,
+              startDate: safeStart,
+              endDate: safeEnd,
+              weekStart: getWeekStartKey(parseDateKey(safeStart)),
               status: g.currentCount >= updates.targetCount ? 'achieved' : g.status,
             }
           : g
       ),
     }));
-    showToast('Weekly goal updated.');
+    showToast('Goal updated.');
   };
 
   const handleDeleteWeeklyGoal = (goalId: string) => {
@@ -2641,10 +2659,20 @@ export default function App() {
       ...prev,
       weeklyGoals: prev.weeklyGoals.filter((g) => g.id !== goalId),
     }));
-    showToast('Weekly goal removed.');
+    showToast('Goal removed.');
   };
 
   const handleCarryGoalToCurrentWeek = (goal: WeeklyGoal) => {
+    const oldStart = goal.startDate ?? goal.weekStart;
+    const oldEnd = goal.endDate ?? shiftDateKey(goal.weekStart, 6);
+    const spanDays = Math.max(
+      1,
+      Math.round(
+        (parseDateKey(oldEnd).getTime() - parseDateKey(oldStart).getTime()) / 86400000
+      ) + 1
+    );
+    const newStart = todayKey;
+    const newEnd = shiftDateKey(newStart, spanDays - 1);
     setState((prev) => ({
       ...prev,
       weeklyGoals: prev.weeklyGoals.map((g) =>
@@ -2652,6 +2680,8 @@ export default function App() {
           ? {
               ...g,
               weekStart: currentWeekStart,
+              startDate: newStart,
+              endDate: newEnd,
               status: 'active',
               alternativeText: undefined,
               justification: undefined,
@@ -2659,7 +2689,7 @@ export default function App() {
           : g
       ),
     }));
-    showToast('Goal moved to current week.');
+    showToast('Goal rescheduled starting today.');
   };
 
   // Quote Generator handler

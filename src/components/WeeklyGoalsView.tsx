@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
   ArrowLeftRight,
+  Calendar,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -18,7 +19,16 @@ import {
   X,
 } from 'lucide-react';
 import { Priority, TaskCategory, WeeklyGoal } from '../types/tracker';
-import { formatReadableDate, getWeekRangeLabel, getWeekStartKey, shiftWeekStartKey } from '../utils/date';
+import {
+  formatDateRangeLabel,
+  formatReadableDate,
+  getInclusiveDayCount,
+  getWeekRangeLabel,
+  getWeekStartKey,
+  parseDateKey,
+  shiftDateKey,
+  shiftWeekStartKey,
+} from '../utils/date';
 import { CommentsThread } from './CommentsThread';
 
 interface WeeklyGoalsViewProps {
@@ -30,6 +40,8 @@ interface WeeklyGoalsViewProps {
   onAddGoal: (payload: {
     title: string;
     weekStart: string;
+    startDate: string;
+    endDate: string;
     priority: Priority;
     category: TaskCategory;
     targetCount: number;
@@ -52,10 +64,39 @@ interface WeeklyGoalsViewProps {
   onReopenGoal: (goalId: string) => void;
   onEditGoal: (
     goalId: string,
-    updates: { title: string; priority: Priority; targetCount: number }
+    updates: {
+      title: string;
+      priority: Priority;
+      targetCount: number;
+      startDate: string;
+      endDate: string;
+    }
   ) => void;
   onDeleteGoal: (goalId: string) => void;
   onCarryToCurrentWeek: (goal: WeeklyGoal) => void;
+}
+
+const DURATION_PRESETS: { days: number; label: string }[] = [
+  { days: 1, label: '1d' },
+  { days: 2, label: '2d' },
+  { days: 3, label: '3d' },
+  { days: 5, label: '5d' },
+  { days: 7, label: '7d' },
+  { days: 14, label: '14d' },
+  { days: 30, label: '30d' },
+];
+
+function getGoalRange(goal: WeeklyGoal): { start: string; end: string; days: number } {
+  const start = goal.startDate ?? goal.weekStart;
+  const rawEnd = goal.endDate ?? shiftDateKey(goal.weekStart, 6);
+  const end = rawEnd < start ? start : rawEnd;
+  return { start, end, days: getInclusiveDayCount(start, end) };
+}
+
+function getDaysRemaining(endDateKey: string, todayKey: string): number {
+  const today = parseDateKey(todayKey);
+  const end = parseDateKey(endDateKey);
+  return Math.round((end.getTime() - today.getTime()) / 86400000);
 }
 
 const WEEKLY_QUICK_REASONS = [
@@ -92,10 +133,13 @@ export function WeeklyGoalsView({
   onCarryToCurrentWeek,
 }: WeeklyGoalsViewProps) {
   const [selectedWeek, setSelectedWeek] = useState(currentWeekStart);
+  const [viewMode, setViewMode] = useState<'week' | 'all'>('week');
   const [title, setTitle] = useState('');
   const [priority, setPriority] = useState<Priority>('high');
   const [category, setCategory] = useState<TaskCategory>('general');
   const [targetCount, setTargetCount] = useState<number>(3);
+  const [startDate, setStartDate] = useState<string>(currentWeekStart);
+  const [endDate, setEndDate] = useState<string>(shiftDateKey(currentWeekStart, 6));
   const [formError, setFormError] = useState('');
 
   const [drawerGoalId, setDrawerGoalId] = useState<string | null>(null);
@@ -113,24 +157,71 @@ export function WeeklyGoalsView({
   const [editTitle, setEditTitle] = useState('');
   const [editPriority, setEditPriority] = useState<Priority>('medium');
   const [editTarget, setEditTarget] = useState<number>(1);
+  const [editStartDate, setEditStartDate] = useState<string>(currentWeekStart);
+  const [editEndDate, setEditEndDate] = useState<string>(shiftDateKey(currentWeekStart, 6));
 
-  const weekGoals = goals.filter((g) => g.weekStart === selectedWeek);
+  const selectedWeekEnd = shiftDateKey(selectedWeek, 6);
+  const weekGoals =
+    viewMode === 'all'
+      ? [...goals].sort((a, b) => {
+          if (a.status === 'active' && b.status !== 'active') return -1;
+          if (a.status !== 'active' && b.status === 'active') return 1;
+          return getGoalRange(a).end.localeCompare(getGoalRange(b).end);
+        })
+      : goals.filter((g) => {
+          const { start, end } = getGoalRange(g);
+          return end >= selectedWeek && start <= selectedWeekEnd;
+        });
+
   const achievedCount = weekGoals.filter((g) => g.status === 'achieved').length;
   const altCount = weekGoals.filter((g) => g.status === 'alternative').length;
   const missedCount = weekGoals.filter((g) => g.status === 'missed').length;
   const isCurrentWeek = selectedWeek === currentWeekStart;
-  const isPastWeek = selectedWeek < getWeekStartKey();
+  const selectedDurationDays = getInclusiveDayCount(startDate, endDate < startDate ? startDate : endDate);
+
+  const handleShiftWeek = (deltaWeeks: number) => {
+    const nextWeek = shiftWeekStartKey(selectedWeek, deltaWeeks);
+    setViewMode('week');
+    setSelectedWeek(nextWeek);
+    setStartDate(nextWeek);
+    setEndDate(shiftDateKey(nextWeek, 6));
+  };
+
+  const handleSelectThisWeek = () => {
+    setViewMode('week');
+    setSelectedWeek(currentWeekStart);
+    setStartDate(currentWeekStart);
+    setEndDate(shiftDateKey(currentWeekStart, 6));
+  };
+
+  const handleApplyDurationPreset = (days: number) => {
+    if (days === 7) {
+      setStartDate(selectedWeek);
+      setEndDate(shiftDateKey(selectedWeek, 6));
+      return;
+    }
+    const baseStart =
+      selectedWeek === currentWeekStart && todayKey >= selectedWeek && todayKey <= selectedWeekEnd
+        ? todayKey
+        : startDate;
+    setStartDate(baseStart);
+    setEndDate(shiftDateKey(baseStart, days - 1));
+  };
 
   const handleCreate = (e: FormEvent) => {
     e.preventDefault();
     const trimmed = title.trim();
     if (!trimmed) {
-      setFormError('Enter a clear weekly goal title.');
+      setFormError('Enter a clear goal title.');
       return;
     }
+    const safeEnd = endDate < startDate ? startDate : endDate;
+    const goalWeekStart = getWeekStartKey(parseDateKey(startDate));
     onAddGoal({
       title: trimmed,
-      weekStart: selectedWeek,
+      weekStart: goalWeekStart,
+      startDate,
+      endDate: safeEnd,
       priority,
       category,
       targetCount: Math.max(1, targetCount),
@@ -174,15 +265,15 @@ export function WeeklyGoalsView({
 
   return (
     <div className="space-y-7">
-      {/* Themed Header & Week Navigation */}
+      {/* Themed Header & Range Navigation */}
       <section className="rounded-2xl border border-[#135D90]/40 bg-gradient-to-r from-[#06080D] via-[#0E4E7B] to-[#135D90] px-6 py-5 text-white shadow-sm">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-display text-lg font-bold tracking-tight text-white">
-              Weekly Goals
+              Goals
             </h2>
             <p className="mt-0.5 text-xs text-sky-100/85">
-              Set weekly targets, log daily effort, or record adjustments when plans shift.
+              Set daily, multi-day, weekly, or custom-duration targets.
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs tabular-nums text-sky-100">
               <span>{weekGoals.length} total</span>
@@ -203,32 +294,43 @@ export function WeeklyGoalsView({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 self-start sm:self-auto">
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
             <div className="inline-flex items-center rounded-lg bg-white/10 p-1 backdrop-blur-xs">
               <button
                 type="button"
-                onClick={() => setSelectedWeek((w) => shiftWeekStartKey(w, -1))}
+                onClick={() => handleShiftWeek(-1)}
                 aria-label="Previous week"
                 className="rounded-md p-1.5 text-sky-100 hover:bg-white/15 hover:text-white"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
               <span className="px-3 font-mono text-xs font-medium tabular-nums text-white whitespace-nowrap shrink-0">
-                {getWeekRangeLabel(selectedWeek)}
+                {viewMode === 'all' ? `All Goals (${goals.length})` : getWeekRangeLabel(selectedWeek)}
               </span>
               <button
                 type="button"
-                onClick={() => setSelectedWeek((w) => shiftWeekStartKey(w, 1))}
+                onClick={() => handleShiftWeek(1)}
                 aria-label="Next week"
                 className="rounded-md p-1.5 text-sky-100 hover:bg-white/15 hover:text-white"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
             </div>
-            {!isCurrentWeek && (
+            <button
+              type="button"
+              onClick={() => setViewMode((m) => (m === 'all' ? 'week' : 'all'))}
+              className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                viewMode === 'all'
+                  ? 'bg-white text-[#06080D]'
+                  : 'border border-white/25 bg-white/10 text-white hover:bg-white/20'
+              }`}
+            >
+              {viewMode === 'all' ? 'By Week' : 'All Goals'}
+            </button>
+            {(!isCurrentWeek || viewMode === 'all') && (
               <button
                 type="button"
-                onClick={() => setSelectedWeek(currentWeekStart)}
+                onClick={handleSelectThisWeek}
                 className="rounded-lg bg-amber-400 px-3 py-2 text-xs font-bold text-[#06080D] hover:bg-amber-300 whitespace-nowrap shrink-0"
               >
                 This Week
@@ -238,10 +340,10 @@ export function WeeklyGoalsView({
         </div>
       </section>
 
-      {/* Open Add Weekly Goal Form */}
+      {/* Open Add Goal Form */}
       <form
         onSubmit={handleCreate}
-        className="border-b border-slate-200/80 pb-6 dark:border-slate-800"
+        className="space-y-3 border-b border-slate-200/80 pb-6 dark:border-slate-800"
       >
         <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
           <div className="md:col-span-5">
@@ -259,7 +361,7 @@ export function WeeklyGoalsView({
                 setTitle(e.target.value);
                 if (formError) setFormError('');
               }}
-              placeholder="e.g., 4 gym sessions or ship client redesign"
+              placeholder="e.g., 4 gym sessions, finish API module, or read 50 pages"
               className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0E4E7B] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
           </div>
@@ -329,7 +431,70 @@ export function WeeklyGoalsView({
             </button>
           </div>
         </div>
-        {formError && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{formError}</p>}
+
+        {/* Adjustable Duration Row */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 font-medium text-slate-600 dark:text-slate-400">
+              <Calendar className="h-3.5 w-3.5 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
+              Duration:
+            </span>
+            {DURATION_PRESETS.map((preset) => {
+              const isPresetActive = selectedDurationDays === preset.days;
+              return (
+                <button
+                  key={preset.days}
+                  type="button"
+                  onClick={() => handleApplyDurationPreset(preset.days)}
+                  className={`rounded-md border px-2 py-1 font-mono text-[11px] font-medium tabular-nums transition-colors ${
+                    isPresetActive
+                      ? 'border-[#0E4E7B] bg-[#0E4E7B] text-white'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-[#0E4E7B]/60 hover:text-[#0E4E7B] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-sky-400'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
+              <span>From</span>
+              <input
+                type="date"
+                aria-label="Goal start date"
+                value={startDate}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  if (!next) return;
+                  setStartDate(next);
+                  if (endDate < next) setEndDate(next);
+                }}
+                className="rounded-md border border-slate-300 bg-white px-2 py-1 font-mono text-[11px] tabular-nums text-slate-900 focus:border-[#0E4E7B] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
+              <span>to</span>
+              <input
+                type="date"
+                aria-label="Goal end date"
+                min={startDate}
+                value={endDate}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  if (!next) return;
+                  setEndDate(next < startDate ? startDate : next);
+                }}
+                className="rounded-md border border-slate-300 bg-white px-2 py-1 font-mono text-[11px] tabular-nums text-slate-900 focus:border-[#0E4E7B] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </label>
+            <span className="font-mono text-[11px] font-semibold tabular-nums text-[#0E4E7B] dark:text-sky-300">
+              {selectedDurationDays} {selectedDurationDays === 1 ? 'day' : 'days'}
+            </span>
+          </div>
+        </div>
+        {formError && <p className="text-xs text-red-600 dark:text-red-400">{formError}</p>}
       </form>
 
       {/* Goals Grid */}
@@ -339,10 +504,10 @@ export function WeeklyGoalsView({
             <Target className="mt-0.5 h-5 w-5 shrink-0 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
             <div>
               <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-                No weekly goals added yet
+                No goals scheduled in this range
               </h3>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Use the form above to add milestones or habit targets for this week.
+                Use the form above to add a goal for any number of days or custom dates.
               </p>
             </div>
           </div>
@@ -351,6 +516,9 @@ export function WeeklyGoalsView({
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <AnimatePresence initial={false}>
             {weekGoals.map((goal) => {
+              const range = getGoalRange(goal);
+              const daysRemaining = getDaysRemaining(range.end, todayKey);
+              const isPastGoal = range.end < todayKey;
               const pct = Math.min(
                 100,
                 Math.round((goal.currentCount / Math.max(1, goal.targetCount)) * 100)
@@ -360,6 +528,10 @@ export function WeeklyGoalsView({
               const isMissed = goal.status === 'missed';
               const isDrawerOpen = drawerGoalId === goal.id;
               const isEditing = editingGoalId === goal.id;
+              const editDurationDays = getInclusiveDayCount(
+                editStartDate,
+                editEndDate < editStartDate ? editStartDate : editEndDate
+              );
 
               return (
                 <motion.article
@@ -388,6 +560,8 @@ export function WeeklyGoalsView({
                           title: editTitle.trim(),
                           priority: editPriority,
                           targetCount: Math.max(1, editTarget),
+                          startDate: editStartDate,
+                          endDate: editEndDate < editStartDate ? editStartDate : editEndDate,
                         });
                         setEditingGoalId(null);
                       }}
@@ -400,6 +574,58 @@ export function WeeklyGoalsView({
                         onChange={(e) => setEditTitle(e.target.value)}
                         className="w-full rounded-lg border border-[#0E4E7B] bg-white px-3 py-2 text-sm dark:bg-slate-950"
                       />
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <input
+                          type="date"
+                          aria-label="Edit goal start date"
+                          value={editStartDate}
+                          onChange={(e) => {
+                            const next = e.target.value;
+                            if (!next) return;
+                            setEditStartDate(next);
+                            if (editEndDate < next) setEditEndDate(next);
+                          }}
+                          className="rounded-md border border-slate-300 bg-white px-2 py-1 font-mono text-[11px] tabular-nums dark:border-slate-700 dark:bg-slate-950"
+                        />
+                        <span className="text-slate-400">to</span>
+                        <input
+                          type="date"
+                          aria-label="Edit goal end date"
+                          min={editStartDate}
+                          value={editEndDate}
+                          onChange={(e) => {
+                            const next = e.target.value;
+                            if (!next) return;
+                            setEditEndDate(next < editStartDate ? editStartDate : next);
+                          }}
+                          className="rounded-md border border-slate-300 bg-white px-2 py-1 font-mono text-[11px] tabular-nums dark:border-slate-700 dark:bg-slate-950"
+                        />
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditEndDate((d) => {
+                                const next = shiftDateKey(d, -1);
+                                return next < editStartDate ? editStartDate : next;
+                              })
+                            }
+                            disabled={editEndDate <= editStartDate}
+                            className="rounded border border-slate-200 px-1.5 py-0.5 font-mono text-[10px] hover:bg-slate-100 disabled:opacity-35 dark:border-slate-700 dark:hover:bg-slate-800"
+                          >
+                            -1d
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditEndDate((d) => shiftDateKey(d, 1))}
+                            className="rounded border border-slate-200 px-1.5 py-0.5 font-mono text-[10px] hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                          >
+                            +1d
+                          </button>
+                        </div>
+                        <span className="font-mono text-[11px] font-semibold tabular-nums text-[#0E4E7B] dark:text-sky-300">
+                          {editDurationDays} {editDurationDays === 1 ? 'day' : 'days'}
+                        </span>
+                      </div>
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <input
@@ -448,15 +674,41 @@ export function WeeklyGoalsView({
                           >
                             {goal.title}
                           </h3>
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                            <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-[#0E4E7B] dark:text-sky-300">
+                              <Calendar className="h-3 w-3" aria-hidden="true" />
+                              {formatDateRangeLabel(range.start, range.end)} · {range.days}{' '}
+                              {range.days === 1 ? 'day' : 'days'}
+                            </span>
+                            {goal.status === 'active' && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span
+                                  className={`font-mono text-[11px] tabular-nums ${
+                                    daysRemaining < 0
+                                      ? 'font-medium text-amber-700 dark:text-amber-400'
+                                      : daysRemaining === 0
+                                      ? 'font-medium text-amber-700 dark:text-amber-400'
+                                      : 'text-slate-500 dark:text-slate-400'
+                                  }`}
+                                >
+                                  {daysRemaining < 0
+                                    ? 'Ended'
+                                    : daysRemaining === 0
+                                    ? 'Last day'
+                                    : `${daysRemaining}d left`}
+                                </span>
+                              </>
+                            )}
                             {goal.category === 'client' && (
                               <>
+                                <span aria-hidden="true">·</span>
                                 <span className="font-medium text-sky-700 dark:text-sky-400">
                                   Client Work
                                 </span>
-                                <span aria-hidden="true">·</span>
                               </>
                             )}
+                            <span aria-hidden="true">·</span>
                             <span
                               className={
                                 goal.priority === 'high'
@@ -529,6 +781,8 @@ export function WeeklyGoalsView({
                               setEditTitle(goal.title);
                               setEditPriority(goal.priority);
                               setEditTarget(goal.targetCount);
+                              setEditStartDate(range.start);
+                              setEditEndDate(range.end);
                             }}
                             aria-label={`Edit goal "${goal.title}"`}
                             className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
@@ -625,13 +879,13 @@ export function WeeklyGoalsView({
                                 <RotateCcw className="h-3 w-3" aria-hidden="true" />
                                 <span>Reopen</span>
                               </button>
-                              {isPastWeek && (
+                              {isPastGoal && (
                                 <button
                                   type="button"
                                   onClick={() => onCarryToCurrentWeek(goal)}
-                                  className="rounded-md bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 hover:bg-sky-100 dark:bg-sky-950/60 dark:text-sky-300"
+                                  className="rounded-md bg-sky-50 px-2.5 py-1 text-xs font-medium text-[#0E4E7B] hover:bg-sky-100 dark:bg-sky-950/60 dark:text-sky-300"
                                 >
-                                  Move to This Week
+                                  Restart from Today
                                 </button>
                               )}
                             </>

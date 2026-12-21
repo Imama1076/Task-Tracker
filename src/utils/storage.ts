@@ -577,19 +577,35 @@ export function normalizeImportedState(raw: unknown): AppState {
     ? obj.weeklyGoals
         .slice(0, 500)
         .filter((g) => g && typeof g === 'object' && typeof g.title === 'string' && g.title.trim())
-        .map((g) => ({
-          id: typeof g.id === 'string' && !FORBIDDEN_KEYS.has(g.id) ? g.id.slice(0, 64) : createId('wg'),
-          title: clampText(g.title, 400),
-          weekStart:
+        .map((g) => {
+          const safeWeekStart =
             typeof g.weekStart === 'string' && isSafeDateKey(g.weekStart)
               ? g.weekStart
-              : getWeekStartKey(),
-          priority: validPriority(g.priority),
-          category: validCategory(g.category),
-          targetCount:
-            typeof g.targetCount === 'number' && Number.isFinite(g.targetCount) && g.targetCount >= 1
-              ? Math.min(999, Math.round(g.targetCount))
-              : 1,
+              : getWeekStartKey();
+          const safeStartDate =
+            typeof g.startDate === 'string' && isSafeDateKey(g.startDate)
+              ? g.startDate
+              : undefined;
+          const rawEndDate =
+            typeof g.endDate === 'string' && isSafeDateKey(g.endDate)
+              ? g.endDate
+              : undefined;
+          const safeEndDate =
+            rawEndDate && safeStartDate && rawEndDate < safeStartDate
+              ? safeStartDate
+              : rawEndDate;
+          return {
+            id: typeof g.id === 'string' && !FORBIDDEN_KEYS.has(g.id) ? g.id.slice(0, 64) : createId('wg'),
+            title: clampText(g.title, 400),
+            weekStart: safeWeekStart,
+            startDate: safeStartDate,
+            endDate: safeEndDate,
+            priority: validPriority(g.priority),
+            category: validCategory(g.category),
+            targetCount:
+              typeof g.targetCount === 'number' && Number.isFinite(g.targetCount) && g.targetCount >= 1
+                ? Math.min(999, Math.round(g.targetCount))
+                : 1,
           currentCount:
             typeof g.currentCount === 'number' && Number.isFinite(g.currentCount) && g.currentCount >= 0
               ? Math.min(9999, Math.round(g.currentCount))
@@ -642,7 +658,8 @@ export function normalizeImportedState(raw: unknown): AppState {
             : undefined,
           createdAt: typeof g.createdAt === 'string' ? g.createdAt.slice(0, 40) : new Date().toISOString(),
           completedAt: typeof g.completedAt === 'string' ? g.completedAt.slice(0, 40) : undefined,
-        }))
+        };
+        })
     : [];
 
   // Sanitize dictionary maps against prototype pollution & invalid keys

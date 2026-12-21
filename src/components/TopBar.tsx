@@ -57,7 +57,7 @@ interface TopBarProps {
 const TAB_TITLES: Record<WorkspaceTab, string> = {
   dashboard: 'Dashboard',
   tasks: 'Daily Tasks',
-  weekly: 'Weekly Goals',
+  weekly: 'Goals',
   schedule: 'Day Overrides & Schedule',
   history: 'Work History & Reports',
   notes: 'Daily Notes',

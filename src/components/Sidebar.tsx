@@ -23,7 +23,7 @@ interface SidebarProps {
 const MAIN_NAV_ITEMS: { id: WorkspaceTab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'tasks', label: 'Daily Tasks', icon: CheckSquare },
-  { id: 'weekly', label: 'Weekly Goals', icon: Target },
+  { id: 'weekly', label: 'Goals', icon: Target },
   { id: 'schedule', label: 'Day Overrides', icon: CalendarDays },
 ];
 

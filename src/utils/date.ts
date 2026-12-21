@@ -87,3 +87,42 @@ export function getRecentDateKeys(count: number, endDateKey: string = getLocalDa
   }
   return keys;
 }
+
+/**
+ * Inclusive number of calendar days between two YYYY-MM-DD keys (same day => 1).
+ */
+export function getInclusiveDayCount(startDateKey: string, endDateKey: string): number {
+  const start = parseDateKey(startDateKey);
+  const end = parseDateKey(endDateKey);
+  const msPerDay = 86400000;
+  const diff = Math.round((end.getTime() - start.getTime()) / msPerDay);
+  return Math.max(1, diff + 1);
+}
+
+/**
+ * Compact human-readable label for a custom start..end date range.
+ */
+export function formatDateRangeLabel(startDateKey: string, endDateKey: string): string {
+  const start = parseDateKey(startDateKey);
+  const end = parseDateKey(endDateKey);
+
+  if (startDateKey === endDateKey) {
+    return start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }
+
+  const sameYear = start.getFullYear() === end.getFullYear();
+  const sameMonth = sameYear && start.getMonth() === end.getMonth();
+
+  if (sameMonth) {
+    const monthStr = start.toLocaleDateString('en-US', { month: 'short' });
+    return `${monthStr} ${start.getDate()} – ${end.getDate()}`;
+  }
+
+  const startStr = start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const endStr = end.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  });
+  return `${startStr} – ${endStr}`;
+}
