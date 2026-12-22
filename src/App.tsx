@@ -32,7 +32,6 @@ import { DayOverridesView } from './components/DayOverridesView';
 import { DaySummaryRail } from './components/DaySummaryRail';
 import { HistoryAnalyticsView } from './components/HistoryAnalyticsView';
 import { PrivacyLockScreen } from './components/PrivacyLockScreen';
-import { QuoteGeneratorCard } from './components/QuoteGeneratorCard';
 import { Sidebar } from './components/Sidebar';
 import { TaskComposerModal } from './components/TaskComposerModal';
 import { TaskItem } from './components/TaskItem';
@@ -2819,11 +2818,6 @@ export default function App() {
     showToast('Goal rescheduled starting today.');
   };
 
-  // Quote Generator handler
-  const handleSelectQuote = (quoteId: string) => {
-    setState((prev) => ({ ...prev, activeQuoteId: quoteId }));
-  };
-
   // Daily Goal Progress Log handlers
   const handleAddGoalDailyLog = (payload: {
     goalId: string;
@@ -3868,46 +3862,38 @@ export default function App() {
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             >
               {activeTab === 'dashboard' && (
-                <div className="space-y-5">
-                  <QuoteGeneratorCard
-                    dateKey={dashboardDateKey}
-                    activeQuoteId={state.activeQuoteId}
-                    customQuotes={state.customQuotes}
-                    onSelectQuote={handleSelectQuote}
-                  />
-                  <DashboardOverview
-                    todayKey={todayKey}
-                    selectedDateKey={dashboardDateKey}
-                    tasks={dashboardTasks}
-                    goals={state.weeklyGoals}
-                    historyByDate={state.historyByDate}
-                    selectedDayFocusSeconds={dashboardFocusSeconds}
-                    activeTimerTaskTitle={
-                      activeTimerTask && activeTimerDateKey === dashboardDateKey
-                        ? activeTimerTask.title
-                        : undefined
-                    }
-                    privacyBlur={state.settings.privacyBlur}
-                    assumeZeroForUntrackedTasks={state.settings.assumeZeroForUntrackedTasks}
-                    onToggleAssumeZero={(next) =>
-                      setState((prev) => ({
-                        ...prev,
-                        settings: {
-                          ...prev.settings,
-                          assumeZeroForUntrackedTasks: next,
-                        },
-                      }))
-                    }
-                    onSelectDateKey={(nextDateKey) => setDashboardDateKey(nextDateKey)}
-                    onOpenTasksTab={() => setActiveTab('tasks')}
-                    onOpenTasksWithStatus={(nextStatus) => {
-                      setStatusFilter(nextStatus);
-                      setActiveTab('tasks');
-                    }}
-                    onOpenGoalsTab={() => setActiveTab('weekly')}
-                    onOpenNewTask={() => setIsNewTaskModalOpen(true)}
-                  />
-                </div>
+                <DashboardOverview
+                  todayKey={todayKey}
+                  selectedDateKey={dashboardDateKey}
+                  tasks={dashboardTasks}
+                  goals={state.weeklyGoals}
+                  historyByDate={state.historyByDate}
+                  selectedDayFocusSeconds={dashboardFocusSeconds}
+                  activeTimerTaskTitle={
+                    activeTimerTask && activeTimerDateKey === dashboardDateKey
+                      ? activeTimerTask.title
+                      : undefined
+                  }
+                  privacyBlur={state.settings.privacyBlur}
+                  assumeZeroForUntrackedTasks={state.settings.assumeZeroForUntrackedTasks}
+                  onToggleAssumeZero={(next) =>
+                    setState((prev) => ({
+                      ...prev,
+                      settings: {
+                        ...prev.settings,
+                        assumeZeroForUntrackedTasks: next,
+                      },
+                    }))
+                  }
+                  onSelectDateKey={(nextDateKey) => setDashboardDateKey(nextDateKey)}
+                  onOpenTasksTab={() => setActiveTab('tasks')}
+                  onOpenTasksWithStatus={(nextStatus) => {
+                    setStatusFilter(nextStatus);
+                    setActiveTab('tasks');
+                  }}
+                  onOpenGoalsTab={() => setActiveTab('weekly')}
+                  onOpenNewTask={() => setIsNewTaskModalOpen(true)}
+                />
               )}
 
               {activeTab === 'tasks' && renderChecklistWorkspace()}
