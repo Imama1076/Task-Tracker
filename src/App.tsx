@@ -7,9 +7,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Columns3,
+  LayoutList,
   Moon,
+  Pause,
+  Play,
   Plus,
   Repeat,
+  RotateCcw,
   Search,
   Trash2,
   X,
@@ -123,6 +128,7 @@ export default function App() {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all');
   const [sortBy, setSortBy] = useState<SortOption>('priority');
+  const [taskViewMode, setTaskViewMode] = useState<'list' | 'board'>('list');
 
   const [toastMessage, setToastMessage] = useState<string | null>(() => {
     if (initialLoad.rolledOverDay) {
@@ -284,7 +290,7 @@ export default function App() {
 
       const prevExtra = prev.focusSecondsByDate[todayKey] ?? 0;
       const nextFocusSeconds = prev.activeTaskTimer
-        ? Math.min(86400, Math.max(taskSecsSum, prevExtra))
+        ? Math.min(86400, Math.max(taskSecsSum, prevExtra + safeDelta))
         : Math.min(86400, prevExtra + safeDelta);
 
       const nextSnapshot = buildDailySnapshot(
@@ -728,12 +734,23 @@ export default function App() {
       const pausedTask = state.activeTaskTimer;
       const wasGeneral = !pausedTask && generalTimerRunning;
 
+      const nowMs = Date.now();
+      const lastMs = focusLastTickMsRef.current;
+      const pendingDeltaSec =
+        (pausedTask || wasGeneral) && lastMs !== null
+          ? Math.max(0, Math.floor((nowMs - lastMs) / 1000))
+          : 0;
+
       focusRuntimeRef.current.hasBreakSession = true;
       focusLastTickMsRef.current = null;
       cycleFocusRef.current = 0;
       setGeneralTimerRunning(false);
-      if (pausedTask) {
-        setState((prev) => ({ ...prev, activeTaskTimer: null }));
+      if (pausedTask || pendingDeltaSec > 0) {
+        setState((prev) =>
+          applyFocusSecondsDelta(prev, pendingDeltaSec, nowMs, {
+            stopActiveTimer: Boolean(pausedTask),
+          })
+        );
       }
       setCycleFocusSeconds(0);
       setBreakSession({
@@ -764,6 +781,7 @@ export default function App() {
       generalTimerRunning,
       todayKey,
       activeTimerTask?.title,
+      applyFocusSecondsDelta,
       showToast,
     ]
   );
@@ -908,6 +926,19 @@ export default function App() {
       setBreakSession(null);
       setCycleFocusSeconds(0);
       if (session.pausedTaskId && session.pausedTaskType) {
+        const targetDate = session.pausedTaskDateKey ?? state.lastActiveDate;
+        const stillExists =
+          targetDate < state.lastActiveDate
+            ? getPastDayBaseTasks(state, targetDate).some((t) => t.id === session.pausedTaskId)
+            : session.pausedTaskType === 'recurring'
+            ? state.recurringTasks.some((t) => t.id === session.pausedTaskId)
+            : state.oneOffTasks.some((t) => t.id === session.pausedTaskId && !t.archived);
+
+        if (!stillExists) {
+          showToast(customToast ?? 'Break finished — paused task was removed.');
+          return;
+        }
+
         const nowMs = Date.now();
         focusLastTickMsRef.current = nowMs;
         setGeneralTimerRunning(false);
@@ -916,7 +947,7 @@ export default function App() {
           activeTaskTimer: {
             taskId: session.pausedTaskId!,
             taskType: session.pausedTaskType!,
-            dateKey: session.pausedTaskDateKey ?? prev.lastActiveDate,
+            dateKey: targetDate,
             startedAtMs: nowMs,
             lastCheckpointMs: nowMs,
           },
@@ -930,7 +961,7 @@ export default function App() {
         showToast(customToast ?? 'Break finished — ready to focus.');
       }
     },
-    [showToast]
+    [state, showToast]
   );
 
   const creditElapsedAndResumeFromBreak = useCallback(
@@ -1095,24 +1126,33 @@ export default function App() {
     }
   }, [breakSession, state.settings.autoResumeAfterBreak, resumeWorkFromBreak]);
 
-  // Per-Task Timer Controls
+  // Per-Task Timer Controls (always flushes elapsed seconds synchronously before pausing or switching)
   const handleToggleTaskTimer = (task: UnifiedTaskView) => {
+    const nowMs = Date.now();
+    const lastMs = focusLastTickMsRef.current;
+    const isRunningAny = Boolean(state.activeTaskTimer) || generalTimerRunning;
+    const pendingDeltaSec =
+      isRunningAny && lastMs !== null
+        ? Math.max(0, Math.floor((nowMs - lastMs) / 1000))
+        : 0;
+
+    const currentTimerDate = state.activeTaskTimer?.dateKey ?? state.lastActiveDate;
+    const isStoppingSameTask =
+      state.activeTaskTimer?.taskId === task.id && currentTimerDate === targetChecklistDate;
+
     focusRuntimeRef.current.hasBreakSession = false;
     setBreakSession(null);
     setGeneralTimerRunning(false);
-    focusLastTickMsRef.current = Date.now();
+    focusLastTickMsRef.current = isStoppingSameTask ? null : nowMs;
+
     setState((prev) => {
-      const currentTimerDate = prev.activeTaskTimer?.dateKey ?? prev.lastActiveDate;
-      if (
-        prev.activeTaskTimer?.taskId === task.id &&
-        currentTimerDate === targetChecklistDate
-      ) {
-        focusLastTickMsRef.current = null;
-        return { ...prev, activeTaskTimer: null };
+      const flushed =
+        pendingDeltaSec > 0 ? applyFocusSecondsDelta(prev, pendingDeltaSec, nowMs) : prev;
+      if (isStoppingSameTask) {
+        return { ...flushed, activeTaskTimer: null };
       }
-      const nowMs = Date.now();
       return {
-        ...prev,
+        ...flushed,
         activeTaskTimer: {
           taskId: task.id,
           taskType: task.type,
@@ -1127,6 +1167,14 @@ export default function App() {
   const handleResetTaskTimer = (task: UnifiedTaskView, overrideDateKey?: string) => {
     const effectiveDateKey = overrideDateKey ?? targetChecklistDate;
     const isPast = effectiveDateKey < todayKey;
+    const activeTimerMatches =
+      state.activeTaskTimer?.taskId === task.id &&
+      (state.activeTaskTimer?.dateKey ?? state.lastActiveDate) === effectiveDateKey;
+
+    if (activeTimerMatches) {
+      focusLastTickMsRef.current = null;
+    }
+
     if (isPast) {
       mutatePastDayTasks(effectiveDateKey, (tasks, prevFocus) => {
         const target = tasks.find((t) => t.id === task.id);
@@ -1139,13 +1187,9 @@ export default function App() {
           nextFocusSeconds: Math.max(0, prevFocus - prevSec),
         };
       });
-      setState((prev) => {
-        const currentTimerDate = prev.activeTaskTimer?.dateKey ?? prev.lastActiveDate;
-        if (prev.activeTaskTimer?.taskId === task.id && currentTimerDate === effectiveDateKey) {
-          return { ...prev, activeTaskTimer: null };
-        }
-        return prev;
-      });
+      if (activeTimerMatches) {
+        setState((prev) => ({ ...prev, activeTaskTimer: null }));
+      }
       showToast('Task timer reset.');
       return;
     }
@@ -1623,37 +1667,62 @@ export default function App() {
   };
 
   const handleToggleComplete = (task: UnifiedTaskView) => {
-    const nowIso = new Date().toISOString();
-    const nextStatus = task.status === 'completed' ? 'active' : 'completed';
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const nextStatus = task.status === 'completed' ? ('active' as const) : ('completed' as const);
+    const currentTimerDate = state.activeTaskTimer?.dateKey ?? state.lastActiveDate;
+    const isThisTaskRunning =
+      nextStatus === 'completed' &&
+      state.activeTaskTimer?.taskId === task.id &&
+      currentTimerDate === targetChecklistDate;
+
+    let pendingDeltaSec = 0;
+    if (isThisTaskRunning && focusLastTickMsRef.current !== null) {
+      pendingDeltaSec = Math.max(0, Math.floor((nowMs - focusLastTickMsRef.current) / 1000));
+      focusLastTickMsRef.current = null;
+    }
 
     if (isChecklistPastDay) {
-      mutatePastDayTasks(targetChecklistDate, (tasks) => ({
-        tasks: tasks.map((t) =>
+      mutatePastDayTasks(targetChecklistDate, (tasks, prevFocus) => {
+        const nextTasks = tasks.map((t) =>
           t.id === task.id
             ? {
                 ...t,
                 status: nextStatus,
+                timeSpentSeconds: Math.min(86400, (t.timeSpentSeconds ?? 0) + pendingDeltaSec),
                 completedAt: nextStatus === 'completed' ? nowIso : undefined,
                 alternativeText: undefined,
                 justification: undefined,
               }
             : t
-        ),
-      }));
+        );
+        const taskSum = nextTasks.reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0);
+        return {
+          tasks: nextTasks,
+          nextFocusSeconds:
+            pendingDeltaSec > 0
+              ? Math.min(86400, Math.max(taskSum, prevFocus + pendingDeltaSec))
+              : undefined,
+        };
+      });
+      if (isThisTaskRunning) {
+        setState((prev) => ({ ...prev, activeTaskTimer: null }));
+      }
       return;
     }
 
     updateStateWithSnapshot((prev) => {
-      const stopActiveTimer =
-        nextStatus === 'completed' && prev.activeTaskTimer?.taskId === task.id
-          ? null
-          : prev.activeTaskTimer;
+      const base =
+        isThisTaskRunning && pendingDeltaSec > 0
+          ? applyFocusSecondsDelta(prev, pendingDeltaSec, nowMs, { stopActiveTimer: true })
+          : isThisTaskRunning
+          ? { ...prev, activeTaskTimer: null }
+          : prev;
 
       if (task.type === 'recurring') {
         return {
-          ...prev,
-          activeTaskTimer: stopActiveTimer,
-          recurringTasks: prev.recurringTasks.map((t) =>
+          ...base,
+          recurringTasks: base.recurringTasks.map((t) =>
             t.id === task.id
               ? {
                   ...t,
@@ -1668,9 +1737,8 @@ export default function App() {
         };
       }
       return {
-        ...prev,
-        activeTaskTimer: stopActiveTimer,
-        oneOffTasks: prev.oneOffTasks.map((t) =>
+        ...base,
+        oneOffTasks: base.oneOffTasks.map((t) =>
           t.id === task.id
             ? {
                 ...t,
@@ -1687,27 +1755,53 @@ export default function App() {
   };
 
   const handleSaveAlternative = (task: UnifiedTaskView, alternativeText: string) => {
+    const nowMs = Date.now();
+    const currentTimerDate = state.activeTaskTimer?.dateKey ?? state.lastActiveDate;
+    const isThisTaskRunning =
+      state.activeTaskTimer?.taskId === task.id && currentTimerDate === targetChecklistDate;
+    let pendingDeltaSec = 0;
+    if (isThisTaskRunning && focusLastTickMsRef.current !== null) {
+      pendingDeltaSec = Math.max(0, Math.floor((nowMs - focusLastTickMsRef.current) / 1000));
+      focusLastTickMsRef.current = null;
+    }
+
     if (isChecklistPastDay) {
-      mutatePastDayTasks(targetChecklistDate, (tasks) => ({
-        tasks: tasks.map((t) =>
+      mutatePastDayTasks(targetChecklistDate, (tasks, prevFocus) => {
+        const nextTasks = tasks.map((t) =>
           t.id === task.id
             ? {
                 ...t,
                 status: 'alternative' as const,
+                timeSpentSeconds: Math.min(86400, (t.timeSpentSeconds ?? 0) + pendingDeltaSec),
                 completedAt: undefined,
                 alternativeText,
                 justification: undefined,
               }
             : t
-        ),
-      }));
+        );
+        const taskSum = nextTasks.reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0);
+        return {
+          tasks: nextTasks,
+          nextFocusSeconds:
+            pendingDeltaSec > 0
+              ? Math.min(86400, Math.max(taskSum, prevFocus + pendingDeltaSec))
+              : undefined,
+        };
+      });
+      if (isThisTaskRunning) {
+        setState((prev) => ({ ...prev, activeTaskTimer: null }));
+      }
       showToast('Alternative activity logged.');
       return;
     }
 
     updateStateWithSnapshot((prev) => {
-      const stopActiveTimer =
-        prev.activeTaskTimer?.taskId === task.id ? null : prev.activeTaskTimer;
+      const base =
+        isThisTaskRunning && pendingDeltaSec > 0
+          ? applyFocusSecondsDelta(prev, pendingDeltaSec, nowMs, { stopActiveTimer: true })
+          : isThisTaskRunning
+          ? { ...prev, activeTaskTimer: null }
+          : prev;
       const updater = <
         T extends {
           id: string;
@@ -1732,34 +1826,60 @@ export default function App() {
           : t;
 
       return task.type === 'recurring'
-        ? { ...prev, activeTaskTimer: stopActiveTimer, recurringTasks: prev.recurringTasks.map(updater) }
-        : { ...prev, activeTaskTimer: stopActiveTimer, oneOffTasks: prev.oneOffTasks.map(updater) };
+        ? { ...base, recurringTasks: base.recurringTasks.map(updater) }
+        : { ...base, oneOffTasks: base.oneOffTasks.map(updater) };
     });
     showToast('Alternative activity logged.');
   };
 
   const handleSaveJustification = (task: UnifiedTaskView, justification: string) => {
+    const nowMs = Date.now();
+    const currentTimerDate = state.activeTaskTimer?.dateKey ?? state.lastActiveDate;
+    const isThisTaskRunning =
+      state.activeTaskTimer?.taskId === task.id && currentTimerDate === targetChecklistDate;
+    let pendingDeltaSec = 0;
+    if (isThisTaskRunning && focusLastTickMsRef.current !== null) {
+      pendingDeltaSec = Math.max(0, Math.floor((nowMs - focusLastTickMsRef.current) / 1000));
+      focusLastTickMsRef.current = null;
+    }
+
     if (isChecklistPastDay) {
-      mutatePastDayTasks(targetChecklistDate, (tasks) => ({
-        tasks: tasks.map((t) =>
+      mutatePastDayTasks(targetChecklistDate, (tasks, prevFocus) => {
+        const nextTasks = tasks.map((t) =>
           t.id === task.id
             ? {
                 ...t,
                 status: 'skipped' as const,
+                timeSpentSeconds: Math.min(86400, (t.timeSpentSeconds ?? 0) + pendingDeltaSec),
                 completedAt: undefined,
                 alternativeText: undefined,
                 justification,
               }
             : t
-        ),
-      }));
+        );
+        const taskSum = nextTasks.reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0);
+        return {
+          tasks: nextTasks,
+          nextFocusSeconds:
+            pendingDeltaSec > 0
+              ? Math.min(86400, Math.max(taskSum, prevFocus + pendingDeltaSec))
+              : undefined,
+        };
+      });
+      if (isThisTaskRunning) {
+        setState((prev) => ({ ...prev, activeTaskTimer: null }));
+      }
       showToast('Justification recorded.');
       return;
     }
 
     updateStateWithSnapshot((prev) => {
-      const stopActiveTimer =
-        prev.activeTaskTimer?.taskId === task.id ? null : prev.activeTaskTimer;
+      const base =
+        isThisTaskRunning && pendingDeltaSec > 0
+          ? applyFocusSecondsDelta(prev, pendingDeltaSec, nowMs, { stopActiveTimer: true })
+          : isThisTaskRunning
+          ? { ...prev, activeTaskTimer: null }
+          : prev;
       const updater = <
         T extends {
           id: string;
@@ -1784,8 +1904,8 @@ export default function App() {
           : t;
 
       return task.type === 'recurring'
-        ? { ...prev, activeTaskTimer: stopActiveTimer, recurringTasks: prev.recurringTasks.map(updater) }
-        : { ...prev, activeTaskTimer: stopActiveTimer, oneOffTasks: prev.oneOffTasks.map(updater) };
+        ? { ...base, recurringTasks: base.recurringTasks.map(updater) }
+        : { ...base, oneOffTasks: base.oneOffTasks.map(updater) };
     });
     showToast('Justification recorded.');
   };
@@ -2287,6 +2407,13 @@ export default function App() {
   };
 
   const handleDeleteTask = (task: UnifiedTaskView) => {
+    const activeTimerDate = state.activeTaskTimer?.dateKey ?? state.lastActiveDate;
+    if (
+      state.activeTaskTimer?.taskId === task.id &&
+      activeTimerDate === targetChecklistDate
+    ) {
+      focusLastTickMsRef.current = null;
+    }
     if (isChecklistPastDay) {
       mutatePastDayTasks(targetChecklistDate, (tasks, prevFocus) => {
         const target = tasks.find((t) => t.id === task.id);
@@ -3255,6 +3382,41 @@ export default function App() {
               <option value="status">Sort: Status</option>
               <option value="created">Sort: Newest</option>
             </select>
+
+            <div
+              role="group"
+              aria-label="Task view mode"
+              className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800"
+            >
+              <button
+                type="button"
+                onClick={() => setTaskViewMode('list')}
+                title="List view"
+                aria-label="List view"
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+                  taskViewMode === 'list'
+                    ? 'bg-white text-[#0E4E7B] shadow-xs dark:bg-slate-900 dark:text-sky-300'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+                }`}
+              >
+                <LayoutList className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>List</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTaskViewMode('board')}
+                title="Board view"
+                aria-label="Board view"
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+                  taskViewMode === 'board'
+                    ? 'bg-white text-[#0E4E7B] shadow-xs dark:bg-slate-900 dark:text-sky-300'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+                }`}
+              >
+                <Columns3 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Board</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -3320,6 +3482,159 @@ export default function App() {
               Create First Task
             </button>
           )}
+        </div>
+      ) : taskViewMode === 'board' ? (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {(
+            [
+              {
+                id: 'pending',
+                title: 'Pending',
+                accent: 'bg-[#135D90]',
+                items: filteredTasks.filter((t) => t.status === 'active'),
+              },
+              {
+                id: 'adjusted',
+                title: 'Adjusted / Alt',
+                accent: 'bg-amber-500',
+                items: filteredTasks.filter(
+                  (t) =>
+                    t.status === 'alternative' ||
+                    t.status === 'skipped' ||
+                    t.status === 'client_deferred'
+                ),
+              },
+              {
+                id: 'done',
+                title: 'Done',
+                accent: 'bg-emerald-600',
+                items: filteredTasks.filter((t) => t.status === 'completed'),
+              },
+            ] as const
+          ).map((col) => (
+            <section
+              key={col.id}
+              className="flex flex-col rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/50"
+            >
+              <header className="mb-3 flex items-center justify-between px-1">
+                <div className="flex items-center gap-2">
+                  <span className={`h-2 w-2 rounded-full ${col.accent}`} aria-hidden="true" />
+                  <h3 className="font-display text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+                    {col.title}
+                  </h3>
+                </div>
+                <span className="font-mono text-xs font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                  {col.items.length}
+                </span>
+              </header>
+
+              {col.items.length === 0 ? (
+                <p className="px-1 py-6 text-xs text-slate-400 dark:text-slate-500">
+                  No tasks here.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {col.items.map((task) => {
+                    const isRunning =
+                      state.activeTaskTimer?.taskId === task.id &&
+                      activeTimerDateKey === targetChecklistDate;
+                    const note = task.justification || task.alternativeText;
+                    return (
+                      <article
+                        key={task.id}
+                        className={`rounded-lg border bg-white p-3.5 shadow-2xs transition-colors dark:bg-slate-950 ${
+                          isRunning
+                            ? 'border-[#0E4E7B] ring-1 ring-[#0E4E7B]/20'
+                            : 'border-slate-200/90 dark:border-slate-800'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <h4
+                            className={`text-sm font-semibold leading-snug text-slate-900 dark:text-slate-100 ${
+                              task.status === 'completed' ? 'line-through opacity-65' : ''
+                            } ${state.settings.privacyBlur ? 'blur-[4px] select-none' : ''}`}
+                          >
+                            {task.title}
+                          </h4>
+                          <span
+                            className={`shrink-0 text-[10px] font-semibold uppercase tracking-wide ${
+                              task.priority === 'high'
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : task.priority === 'medium'
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            {task.priority}
+                          </span>
+                        </div>
+
+                        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                          {task.type === 'recurring' ? 'Daily Routine' : 'One-Time'} ·{' '}
+                          {task.category === 'client' ? 'Client Work' : 'General'}
+                        </p>
+
+                        {note && (
+                          <p
+                            className={`mt-2 line-clamp-2 rounded-md bg-slate-50 px-2 py-1 text-[11px] text-slate-600 dark:bg-slate-900 dark:text-slate-300 ${
+                              state.settings.privacyBlur ? 'blur-[4px] select-none' : ''
+                            }`}
+                          >
+                            {note}
+                          </p>
+                        )}
+
+                        <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleTaskTimer(task)}
+                              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-mono text-[11px] font-semibold tabular-nums transition-colors ${
+                                isRunning
+                                  ? 'bg-[#0E4E7B] text-white'
+                                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200'
+                              }`}
+                            >
+                              {isRunning ? (
+                                <Pause className="h-3 w-3" aria-hidden="true" />
+                              ) : (
+                                <Play className="h-3 w-3" aria-hidden="true" />
+                              )}
+                              <span>
+                                {(task.timeSpentSeconds ?? 0) > 0 || isRunning
+                                  ? formatFocusDuration(task.timeSpentSeconds ?? 0)
+                                  : 'Start'}
+                              </span>
+                            </button>
+                          </div>
+
+                          {task.status === 'active' ? (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleComplete(task)}
+                              className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300"
+                            >
+                              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                              <span>Done</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleRestoreActive(task)}
+                              className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+                            >
+                              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                              <span>Reopen</span>
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          ))}
         </div>
       ) : (
         <div className="space-y-2.5">
@@ -3430,39 +3745,69 @@ export default function App() {
             }))
           }
           onLockWorkspace={() => {
+            const nowMs = Date.now();
+            const lastMs = focusLastTickMsRef.current;
+            const pendingDeltaSec =
+              (state.activeTaskTimer || generalTimerRunning) && lastMs !== null
+                ? Math.max(0, Math.floor((nowMs - lastMs) / 1000))
+                : 0;
             focusRuntimeRef.current.hasBreakSession = false;
             focusLastTickMsRef.current = null;
             breakLastTickMsRef.current = null;
             setGeneralTimerRunning(false);
             setBreakSession(null);
-            setState((prev) => ({ ...prev, activeTaskTimer: null }));
+            setState((prev) =>
+              applyFocusSecondsDelta(prev, pendingDeltaSec, nowMs, { stopActiveTimer: true })
+            );
             setIsLocked(true);
           }}
           onToggleTimer={() => {
+            const nowMs = Date.now();
+            const isRunningAny = Boolean(state.activeTaskTimer) || generalTimerRunning;
+            if (isRunningAny) {
+              const lastMs = focusLastTickMsRef.current;
+              const pendingDeltaSec =
+                lastMs !== null ? Math.max(0, Math.floor((nowMs - lastMs) / 1000)) : 0;
+              focusLastTickMsRef.current = null;
+              setGeneralTimerRunning(false);
+              if (breakSession?.mode === 'reminder') {
+                focusRuntimeRef.current.hasBreakSession = false;
+                setBreakSession(null);
+              }
+              setState((prev) =>
+                applyFocusSecondsDelta(prev, pendingDeltaSec, nowMs, {
+                  stopActiveTimer: Boolean(prev.activeTaskTimer),
+                })
+              );
+              return;
+            }
             focusRuntimeRef.current.hasBreakSession = false;
             setBreakSession(null);
-            if (state.activeTaskTimer) {
-              focusLastTickMsRef.current = null;
-              setState((prev) => ({ ...prev, activeTaskTimer: null }));
-            } else {
-              focusLastTickMsRef.current = Date.now();
-              setGeneralTimerRunning((r) => !r);
-            }
+            focusLastTickMsRef.current = nowMs;
+            setGeneralTimerRunning(true);
           }}
           onResetTimer={() => {
             focusLastTickMsRef.current = null;
             cycleFocusRef.current = 0;
             setGeneralTimerRunning(false);
             setCycleFocusSeconds(0);
-            if (isPastDayTimerRunning && activeTimerTask) {
+            if (activeTimerTask) {
               handleResetTaskTimer(activeTimerTask, activeTimerDateKey);
               return;
             }
-            setState((prev) => ({
-              ...prev,
-              activeTaskTimer: null,
-              focusSecondsByDate: { ...prev.focusSecondsByDate, [todayKey]: 0 },
-            }));
+            updateStateWithSnapshot((prev) => {
+              const taskSecsSum =
+                prev.recurringTasks.reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0) +
+                prev.oneOffTasks
+                  .filter((t) => !t.archived && t.scheduledDate <= prev.lastActiveDate)
+                  .reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0);
+              return {
+                ...prev,
+                activeTaskTimer: null,
+                focusSecondsByDate: { ...prev.focusSecondsByDate, [prev.lastActiveDate]: taskSecsSum },
+              };
+            });
+            showToast('General focus timer reset.');
           }}
           onAdjustFocusTime={handleAdjustFocusTime}
           onSetFocusTime={handleSetFocusTime}
@@ -3534,8 +3879,8 @@ export default function App() {
                     todayKey={todayKey}
                     selectedDateKey={dashboardDateKey}
                     tasks={dashboardTasks}
+                    goals={state.weeklyGoals}
                     historyByDate={state.historyByDate}
-                    streak={streak}
                     selectedDayFocusSeconds={dashboardFocusSeconds}
                     activeTimerTaskTitle={
                       activeTimerTask && activeTimerDateKey === dashboardDateKey
@@ -3555,6 +3900,12 @@ export default function App() {
                     }
                     onSelectDateKey={(nextDateKey) => setDashboardDateKey(nextDateKey)}
                     onOpenTasksTab={() => setActiveTab('tasks')}
+                    onOpenTasksWithStatus={(nextStatus) => {
+                      setStatusFilter(nextStatus);
+                      setActiveTab('tasks');
+                    }}
+                    onOpenGoalsTab={() => setActiveTab('weekly')}
+                    onOpenNewTask={() => setIsNewTaskModalOpen(true)}
                   />
                 </div>
               )}

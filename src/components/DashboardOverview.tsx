@@ -1,19 +1,30 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  AlertCircle,
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
   BarChart3,
   Calendar,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
   Flame,
+  ListTodo,
   Minus,
+  Plus,
+  Target,
 } from 'lucide-react';
-import { DailyHistoryEntry, UnifiedTaskView } from '../types/tracker';
 import {
+  DailyHistoryEntry,
+  StatusFilter,
+  UnifiedTaskView,
+  WeeklyGoal,
+} from '../types/tracker';
+import {
+  formatDateRangeLabel,
   formatFullDate,
   formatReadableDate,
   getRecentDateKeys,
@@ -30,8 +41,8 @@ interface DashboardOverviewProps {
   todayKey: string;
   selectedDateKey: string;
   tasks: UnifiedTaskView[];
+  goals: WeeklyGoal[];
   historyByDate: Record<string, DailyHistoryEntry>;
-  streak: { current: number; best: number };
   selectedDayFocusSeconds: number;
   activeTimerTaskTitle?: string;
   privacyBlur?: boolean;
@@ -39,14 +50,17 @@ interface DashboardOverviewProps {
   onToggleAssumeZero: (next: boolean) => void;
   onSelectDateKey: (dateKey: string) => void;
   onOpenTasksTab: () => void;
+  onOpenTasksWithStatus: (status: StatusFilter) => void;
+  onOpenGoalsTab: () => void;
+  onOpenNewTask: () => void;
 }
 
 export function DashboardOverview({
   todayKey,
   selectedDateKey,
   tasks,
+  goals,
   historyByDate,
-  streak,
   selectedDayFocusSeconds,
   activeTimerTaskTitle,
   privacyBlur = false,
@@ -54,6 +68,9 @@ export function DashboardOverview({
   onToggleAssumeZero,
   onSelectDateKey,
   onOpenTasksTab,
+  onOpenTasksWithStatus,
+  onOpenGoalsTab,
+  onOpenNewTask,
 }: DashboardOverviewProps) {
   const [chartSpan, setChartSpan] = useState<'all' | 7 | 14>('all');
   const [chartMetric, setChartMetric] = useState<'time' | 'tasks' | 'learning'>('time');
@@ -73,7 +90,10 @@ export function DashboardOverview({
   const total = tasks.length;
   const completed = tasks.filter((t) => t.status === 'completed').length;
   const alternative = tasks.filter((t) => t.status === 'alternative').length;
+  const skipped = tasks.filter((t) => t.status === 'skipped').length;
   const clientDeferred = tasks.filter((t) => t.status === 'client_deferred').length;
+  const pendingCount = tasks.filter((t) => t.status === 'active').length;
+  const adjustedCount = skipped + clientDeferred;
 
   const taskSecondsSum = tasks.reduce((sum, t) => sum + (t.timeSpentSeconds ?? 0), 0);
   const totalTrackedSelectedSeconds = Math.max(taskSecondsSum, selectedDayFocusSeconds);
@@ -100,7 +120,6 @@ export function DashboardOverview({
       : 0;
 
   const diffVsPrevSeconds = totalTrackedSelectedSeconds - prevTotalSeconds;
-  const absDiffSeconds = Math.abs(diffVsPrevSeconds);
   const pctVsPrev =
     prevTotalSeconds > 0
       ? Math.round((diffVsPrevSeconds / prevTotalSeconds) * 100)
@@ -272,6 +291,48 @@ export function DashboardOverview({
   const prevLabel = formatReadableDate(prevDateKey, todayKey);
   const selectedLabel = formatReadableDate(selectedDateKey, todayKey);
 
+  // Active / ongoing goals sorted by earliest deadline
+  const ongoingGoals = [...goals]
+    .filter((g) => g.status === 'active')
+    .sort((a, b) => {
+      const aEnd = a.endDate ?? shiftDateKey(a.weekStart, 6);
+      const bEnd = b.endDate ?? shiftDateKey(b.weekStart, 6);
+      return aEnd.localeCompare(bEnd);
+    })
+    .slice(0, 4);
+
+  const getRemainingLabel = (goal: WeeklyGoal): { label: string; isUrgent: boolean } => {
+    const endKey = goal.endDate ?? shiftDateKey(goal.weekStart, 6);
+    const msPerDay = 86400000;
+    const diffDays = Math.round(
+      (parseDateKey(endKey).getTime() - parseDateKey(todayKey).getTime()) / msPerDay
+    );
+    if (diffDays < 0) return { label: 'Ended', isUrgent: true };
+    if (diffDays === 0) return { label: 'Last day', isUrgent: true };
+    return { label: `${diffDays}d left`, isUrgent: diffDays <= 2 };
+  };
+
+  // Real follow-up / adjusted items for the selected day
+  const attentionTasks = tasks
+    .filter(
+      (t) =>
+        t.status === 'skipped' ||
+        t.status === 'client_deferred' ||
+        t.status === 'alternative' ||
+        (t.status === 'active' && t.priority === 'high')
+    )
+    .sort((a, b) => {
+      const rank = (s: UnifiedTaskView['status']) =>
+        s === 'skipped' ? 0 : s === 'client_deferred' ? 1 : s === 'alternative' ? 2 : 3;
+      return rank(a.status) - rank(b.status);
+    })
+    .slice(0, 4);
+
+  // Semi-circle target gauge geometry
+  const gaugeRadius = 76;
+  const gaugeArcLength = Math.PI * gaugeRadius;
+  const gaugeOffset = gaugeArcLength * (1 - Math.min(100, Math.max(0, adjustedRate)) / 100);
+
   return (
     <div className="space-y-7">
       {/* Open Day Switcher & Analytics Controls */}
@@ -387,14 +448,181 @@ export function DashboardOverview({
 
           <button
             type="button"
-            onClick={onOpenTasksTab}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0E4E7B] hover:underline dark:text-sky-400 whitespace-nowrap shrink-0"
+            onClick={onOpenNewTask}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0E4E7B] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#135D90] active:scale-[0.98] whitespace-nowrap shrink-0"
           >
-            <span>Open Daily Tasks</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Add Task</span>
           </button>
         </div>
       </div>
+
+      {/* 4 Solid Ocean-Blue KPI Stat Tiles (real live metrics) */}
+      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => onOpenTasksWithStatus('all')}
+          className="group relative flex flex-col justify-between overflow-hidden rounded-xl bg-gradient-to-br from-[#06080D] to-[#0B2235] p-4 text-left text-white shadow-sm transition-transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-[#0E4E7B]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-sky-100/80">Total Tasks</span>
+            <ListTodo className="h-4 w-4 text-sky-300/80" aria-hidden="true" />
+          </div>
+          <p className="mt-3 font-mono text-2xl font-bold tabular-nums sm:text-3xl">{total}</p>
+          <span className="mt-1 text-[11px] text-sky-200/70">{selectedLabel}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onOpenTasksWithStatus('completed')}
+          className="group relative flex flex-col justify-between overflow-hidden rounded-xl bg-gradient-to-br from-[#0B395A] to-[#0E4E7B] p-4 text-left text-white shadow-sm transition-transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-[#0E4E7B]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-sky-100/90">Completed</span>
+            <CheckCircle2 className="h-4 w-4 text-emerald-300" aria-hidden="true" />
+          </div>
+          <p className="mt-3 font-mono text-2xl font-bold tabular-nums sm:text-3xl">
+            {positiveDone}
+          </p>
+          <span className="mt-1 text-[11px] text-sky-100/75">
+            {effectiveDenominator > 0 ? `${adjustedRate}% adjusted rate` : 'No scheduled items'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onOpenTasksWithStatus('active')}
+          className="group relative flex flex-col justify-between overflow-hidden rounded-xl bg-gradient-to-br from-[#0E4E7B] to-[#135D90] p-4 text-left text-white shadow-sm transition-transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-[#135D90]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-sky-100/90">Pending</span>
+            <AlertCircle className="h-4 w-4 text-amber-300" aria-hidden="true" />
+          </div>
+          <p className="mt-3 font-mono text-2xl font-bold tabular-nums sm:text-3xl">
+            {pendingCount}
+          </p>
+          <span className="mt-1 text-[11px] text-sky-100/75">
+            {adjustedCount > 0 ? `${adjustedCount} justified / adjusted` : 'Remaining today'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenTasksTab}
+          className="group relative flex flex-col justify-between overflow-hidden rounded-xl bg-gradient-to-br from-[#135D90] to-[#1A71AB] p-4 text-left text-white shadow-sm transition-transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-[#135D90]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-sky-100/90">Focus Time</span>
+            <Clock className="h-4 w-4 text-sky-200" aria-hidden="true" />
+          </div>
+          <p className="mt-3 font-mono text-2xl font-bold tabular-nums sm:text-3xl">
+            {totalTrackedSelectedSeconds > 0
+              ? formatShortHoursMinutes(totalTrackedSelectedSeconds)
+              : '0m'}
+          </p>
+          <span className="mt-1 text-[11px] text-sky-100/80">
+            {timedTasks.length > 0 ? `${timedTasks.length} timed tasks` : 'Start any timer'}
+          </span>
+        </button>
+      </div>
+
+      {/* Ongoing Goals Strip (real active goals with custom durations) */}
+      <section className="border-t border-slate-200/80 pt-5 dark:border-slate-800">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Target className="h-4 w-4 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
+            <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+              Ongoing Goals
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenGoalsTab}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[#0E4E7B] hover:underline dark:text-sky-400 whitespace-nowrap"
+          >
+            <span>{ongoingGoals.length > 0 ? 'Manage Goals' : 'Add Goal'}</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+
+        {ongoingGoals.length === 0 ? (
+          <p className="mt-2.5 text-xs text-slate-500 dark:text-slate-400">
+            No active goals right now.{' '}
+            <button
+              type="button"
+              onClick={onOpenGoalsTab}
+              className="font-semibold text-[#0E4E7B] hover:underline dark:text-sky-400"
+            >
+              Create a custom-duration goal
+            </button>{' '}
+            to track progress here.
+          </p>
+        ) : (
+          <div className="mt-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+            {ongoingGoals.map((goal) => {
+              const startKey = goal.startDate ?? goal.weekStart;
+              const endKey = goal.endDate ?? shiftDateKey(goal.weekStart, 6);
+              const pct =
+                goal.targetCount > 0
+                  ? Math.min(100, Math.round((goal.currentCount / goal.targetCount) * 100))
+                  : 0;
+              const remaining = getRemainingLabel(goal);
+              return (
+                <button
+                  key={goal.id}
+                  type="button"
+                  onClick={onOpenGoalsTab}
+                  className="flex flex-col justify-between rounded-xl border border-slate-200/90 bg-slate-50/70 p-4 text-left transition-colors hover:border-[#0E4E7B]/50 hover:bg-white dark:border-slate-800 dark:bg-slate-900/60 dark:hover:border-sky-700"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                      <span>{formatDateRangeLabel(startKey, endKey)}</span>
+                      <span
+                        className={`font-semibold ${
+                          remaining.isUrgent
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-[#0E4E7B] dark:text-sky-400'
+                        }`}
+                      >
+                        {remaining.label}
+                      </span>
+                    </div>
+                    <h3
+                      className={`mt-1.5 line-clamp-1 text-sm font-bold text-[#0E4E7B] dark:text-sky-300 ${
+                        privacyBlur ? 'blur-[4px] select-none' : ''
+                      }`}
+                    >
+                      {goal.title}
+                    </h3>
+                    <p className="mt-0.5 text-[11px] capitalize text-slate-500 dark:text-slate-400">
+                      {goal.category === 'client' ? 'Client Work' : 'General'} · {goal.priority}
+                    </p>
+                  </div>
+
+                  <div className="mt-3.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-medium text-slate-600 dark:text-slate-300">
+                        {goal.currentCount}/{goal.targetCount}
+                      </span>
+                      <span className="font-mono font-semibold tabular-nums text-slate-800 dark:text-slate-100">
+                        {pct}%
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                      <motion.div
+                        initial={false}
+                        animate={{ width: `${pct}%` }}
+                        transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                        className="h-full rounded-full bg-[#0E4E7B] dark:bg-sky-400"
+                      />
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Primary Row: Open Full-Timeline Line Graph (8 cols) + Bold Ocean-Blue Dual Highlight (4 cols) */}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-stretch">
@@ -904,6 +1132,185 @@ export function DashboardOverview({
               </div>
             )}
           </div>
+        </section>
+      </div>
+
+      {/* Inspired Bottom Insight Row: Semi-Circle Target Gauge + 3 Status Bars + Real Follow-Ups */}
+      <div className="grid grid-cols-1 gap-6 border-t border-slate-200/80 pt-7 lg:grid-cols-12 dark:border-slate-800">
+        {/* Semi-Circular Task Target Gauge */}
+        <section className="flex flex-col items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/60 p-5 lg:col-span-4 dark:border-slate-800 dark:bg-slate-900/50">
+          <div className="w-full text-left">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Task Target
+            </p>
+            <h2 className="mt-0.5 font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+              Actual vs Target ({selectedLabel})
+            </h2>
+          </div>
+
+          <div className="relative mt-3 flex w-full max-w-[230px] items-center justify-center">
+            <svg viewBox="0 0 200 116" className="w-full overflow-visible" role="img" aria-label="Task target completion gauge">
+              <path
+                d={`M ${100 - gaugeRadius} 100 A ${gaugeRadius} ${gaugeRadius} 0 0 1 ${100 + gaugeRadius} 100`}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="14"
+                strokeLinecap="round"
+                className="text-slate-200 dark:text-slate-800"
+              />
+              <motion.path
+                d={`M ${100 - gaugeRadius} 100 A ${gaugeRadius} ${gaugeRadius} 0 0 1 ${100 + gaugeRadius} 100`}
+                fill="none"
+                stroke="#0E4E7B"
+                strokeWidth="14"
+                strokeLinecap="round"
+                strokeDasharray={gaugeArcLength}
+                initial={{ strokeDashoffset: gaugeArcLength }}
+                animate={{ strokeDashoffset: gaugeOffset }}
+                transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+              />
+            </svg>
+            <div className="absolute bottom-2 text-center">
+              <p className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50">
+                {adjustedRate}%
+              </p>
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                {positiveDone}/{effectiveDenominator} done
+              </p>
+            </div>
+          </div>
+
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            {clientDeferred > 0
+              ? `${clientDeferred} client-adjusted excluded from target`
+              : 'All scheduled tasks counted in target'}
+          </p>
+        </section>
+
+        {/* 3 Stacked Clickable Status Bars */}
+        <section className="flex flex-col justify-between gap-3 lg:col-span-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+              Status Breakdown
+            </h2>
+            <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+              {total} total
+            </span>
+          </div>
+
+          <div className="flex flex-1 flex-col justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => onOpenTasksWithStatus('completed')}
+              className="flex items-center justify-between rounded-xl bg-[#0E4E7B] px-4 py-3.5 text-left text-white transition-colors hover:bg-[#135D90]"
+            >
+              <span className="flex items-center gap-3 text-sm font-semibold">
+                <CheckCircle2 className="h-4 w-4 text-emerald-300" aria-hidden="true" />
+                <span>Completed &amp; Alt</span>
+              </span>
+              <span className="font-mono text-base font-bold tabular-nums">{positiveDone}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenTasksWithStatus('active')}
+              className="flex items-center justify-between rounded-xl bg-[#135D90] px-4 py-3.5 text-left text-white transition-colors hover:bg-[#1A71AB]"
+            >
+              <span className="flex items-center gap-3 text-sm font-semibold">
+                <ListTodo className="h-4 w-4 text-sky-200" aria-hidden="true" />
+                <span>Pending</span>
+              </span>
+              <span className="font-mono text-base font-bold tabular-nums">{pendingCount}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenTasksWithStatus(skipped >= clientDeferred ? 'skipped' : 'client_deferred')}
+              className="flex items-center justify-between rounded-xl bg-[#06080D] px-4 py-3.5 text-left text-white transition-colors hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700"
+            >
+              <span className="flex items-center gap-3 text-sm font-semibold">
+                <AlertCircle className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                <span>Justified / Adjusted</span>
+              </span>
+              <span className="font-mono text-base font-bold tabular-nums">{adjustedCount}</span>
+            </button>
+          </div>
+        </section>
+
+        {/* Real Follow-Ups & Adjustments Feed */}
+        <section className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white/70 p-5 lg:col-span-4 dark:border-slate-800 dark:bg-slate-900/50">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+                Follow-Ups &amp; Adjustments
+              </h2>
+              <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                {attentionTasks.length}
+              </span>
+            </div>
+
+            {attentionTasks.length === 0 ? (
+              <p className="mt-6 text-xs text-slate-500 dark:text-slate-400">
+                All clear for {selectedLabel} — no skipped, adjusted, or pending high-priority items.
+              </p>
+            ) : (
+              <ul className="mt-3.5 divide-y divide-slate-100 dark:divide-slate-800">
+                {attentionTasks.map((item) => {
+                  const statusLabel =
+                    item.status === 'skipped'
+                      ? 'Justified'
+                      : item.status === 'client_deferred'
+                      ? 'Adjusted'
+                      : item.status === 'alternative'
+                      ? 'Alternative'
+                      : 'High priority';
+                  const detailText =
+                    item.justification || item.alternativeText || 'Pending action for this day.';
+                  return (
+                    <li key={item.id} className="py-2.5 first:pt-0 last:pb-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <p
+                          className={`truncate text-xs font-semibold text-slate-900 dark:text-slate-100 ${
+                            privacyBlur ? 'blur-[4px] select-none' : ''
+                          }`}
+                        >
+                          {item.title}
+                        </p>
+                        <span
+                          className={`shrink-0 text-[10px] font-semibold uppercase tracking-wide ${
+                            item.status === 'skipped'
+                              ? 'text-amber-700 dark:text-amber-400'
+                              : item.status === 'client_deferred'
+                              ? 'text-[#0E4E7B] dark:text-sky-400'
+                              : item.status === 'alternative'
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {statusLabel}
+                        </span>
+                      </div>
+                      <p
+                        className={`mt-0.5 line-clamp-1 text-[11px] text-slate-500 dark:text-slate-400 ${
+                          privacyBlur ? 'blur-[4px] select-none' : ''
+                        }`}
+                      >
+                        {detailText}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenTasksTab}
+            className="mt-4 w-full rounded-lg border border-slate-200 bg-slate-50 py-2 text-xs font-semibold text-[#0E4E7B] transition-colors hover:border-[#0E4E7B]/40 hover:bg-sky-50/70 dark:border-slate-700 dark:bg-slate-800 dark:text-sky-300 dark:hover:bg-slate-700"
+          >
+            Review in Daily Tasks
+          </button>
         </section>
       </div>
     </div>

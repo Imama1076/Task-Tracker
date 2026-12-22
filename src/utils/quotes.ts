@@ -1,14 +1,4 @@
-import { CustomQuote, QuoteCategory } from '../types/tracker';
-
-export const QUOTE_CATEGORIES: { id: 'all' | QuoteCategory | 'favorites'; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'focus', label: 'Focus' },
-  { id: 'consistency', label: 'Consistency' },
-  { id: 'learning', label: 'Learning' },
-  { id: 'goals', label: 'Goals' },
-  { id: 'resilience', label: 'Resilience' },
-  { id: 'favorites', label: 'Saved' },
-];
+import { CustomQuote } from '../types/tracker';
 
 export const CURATED_QUOTES: CustomQuote[] = [
   {

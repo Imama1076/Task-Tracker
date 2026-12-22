@@ -422,29 +422,57 @@ export function loadAppState(): {
               [targetDate]: updatedEntry,
             },
           };
-        } else if (taskType === 'recurring') {
-          validated = {
-            ...validated,
-            recurringTasks: validated.recurringTasks.map((t) =>
-              t.id === taskId
-                ? {
-                    ...t,
-                    timeSpentSeconds: Math.min(86400, (t.timeSpentSeconds ?? 0) + boundedRecovery),
-                  }
-                : t
-            ),
-          };
         } else {
+          if (taskType === 'recurring') {
+            validated = {
+              ...validated,
+              recurringTasks: validated.recurringTasks.map((t) =>
+                t.id === taskId
+                  ? {
+                      ...t,
+                      timeSpentSeconds: Math.min(86400, (t.timeSpentSeconds ?? 0) + boundedRecovery),
+                    }
+                  : t
+              ),
+            };
+          } else {
+            validated = {
+              ...validated,
+              oneOffTasks: validated.oneOffTasks.map((t) =>
+                t.id === taskId
+                  ? {
+                      ...t,
+                      timeSpentSeconds: Math.min(86400, (t.timeSpentSeconds ?? 0) + boundedRecovery),
+                    }
+                  : t
+              ),
+            };
+          }
+          const todayKey = validated.lastActiveDate;
+          const taskSum =
+            validated.recurringTasks.reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0) +
+            validated.oneOffTasks
+              .filter((t) => !t.archived && t.scheduledDate <= todayKey)
+              .reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0);
+          const prevFocus = validated.focusSecondsByDate[todayKey] ?? 0;
+          const nextFocus = Math.min(86400, Math.max(taskSum, prevFocus + boundedRecovery));
+          const updatedSnapshot = buildDailySnapshot(
+            todayKey,
+            validated.recurringTasks,
+            validated.oneOffTasks,
+            validated.recurringOverridesByDate,
+            nextFocus
+          );
           validated = {
             ...validated,
-            oneOffTasks: validated.oneOffTasks.map((t) =>
-              t.id === taskId
-                ? {
-                    ...t,
-                    timeSpentSeconds: Math.min(86400, (t.timeSpentSeconds ?? 0) + boundedRecovery),
-                  }
-                : t
-            ),
+            focusSecondsByDate: {
+              ...validated.focusSecondsByDate,
+              [todayKey]: nextFocus,
+            },
+            historyByDate: {
+              ...validated.historyByDate,
+              [todayKey]: updatedSnapshot,
+            },
           };
         }
       }
