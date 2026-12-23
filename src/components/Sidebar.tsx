@@ -7,6 +7,7 @@ import {
   NotebookPen,
   Plus,
   Settings,
+  SlidersHorizontal,
   Target,
   X,
 } from 'lucide-react';
@@ -23,8 +24,9 @@ interface SidebarProps {
 const MAIN_NAV_ITEMS: { id: WorkspaceTab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'tasks', label: 'Daily Tasks', icon: CheckSquare },
+  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
   { id: 'weekly', label: 'Goals', icon: Target },
-  { id: 'schedule', label: 'Day Overrides', icon: CalendarDays },
+  { id: 'schedule', label: 'Day Overrides', icon: SlidersHorizontal },
 ];
 
 const TOOL_NAV_ITEMS: { id: WorkspaceTab; label: string; icon: typeof LayoutDashboard }[] = [

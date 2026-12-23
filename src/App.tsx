@@ -25,6 +25,7 @@ import {
   BreakTimerBanner,
   playBreakChime,
 } from './components/BreakTimerBanner';
+import { CalendarView } from './components/CalendarView';
 import { DailyNotesPanel } from './components/DailyNotesPanel';
 import { DailyReflectionCard } from './components/DailyReflectionCard';
 import { DashboardOverview } from './components/DashboardOverview';
@@ -3695,7 +3696,7 @@ export default function App() {
     );
   }
 
-  const showRightSummaryRail = activeTab === 'dashboard' || activeTab === 'tasks';
+  const showRightSummaryRail = activeTab === 'tasks';
 
   return (
     <div className="flex min-h-screen bg-[#F7F9FC] text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
@@ -3875,28 +3876,45 @@ export default function App() {
                       : undefined
                   }
                   privacyBlur={state.settings.privacyBlur}
-                  assumeZeroForUntrackedTasks={state.settings.assumeZeroForUntrackedTasks}
-                  onToggleAssumeZero={(next) =>
-                    setState((prev) => ({
-                      ...prev,
-                      settings: {
-                        ...prev.settings,
-                        assumeZeroForUntrackedTasks: next,
-                      },
-                    }))
-                  }
                   onSelectDateKey={(nextDateKey) => setDashboardDateKey(nextDateKey)}
                   onOpenTasksTab={() => setActiveTab('tasks')}
                   onOpenTasksWithStatus={(nextStatus) => {
                     setStatusFilter(nextStatus);
                     setActiveTab('tasks');
                   }}
+                  onOpenCalendarTab={() => setActiveTab('calendar')}
                   onOpenGoalsTab={() => setActiveTab('weekly')}
+                  onOpenHistoryTab={() => setActiveTab('history')}
                   onOpenNewTask={() => setIsNewTaskModalOpen(true)}
                 />
               )}
 
               {activeTab === 'tasks' && renderChecklistWorkspace()}
+
+              {activeTab === 'calendar' && (
+                <CalendarView
+                  todayKey={todayKey}
+                  todayTasks={unifiedTasks}
+                  todayFocusSeconds={todayFocusSeconds}
+                  recurringTasks={state.recurringTasks}
+                  oneOffTasks={state.oneOffTasks}
+                  overridesByDate={state.recurringOverridesByDate}
+                  historyByDate={state.historyByDate}
+                  goals={state.weeklyGoals}
+                  notesByDate={state.notesByDate}
+                  reflectionsByDate={state.dailyReflectionsByDate}
+                  privacyBlur={state.settings.privacyBlur}
+                  onAddScheduledTask={(payload) =>
+                    handleAddTask({ ...payload, type: 'one-off' })
+                  }
+                  onOpenDateInTasks={(dateKey) => {
+                    setDashboardDateKey(dateKey);
+                    setActiveTab('tasks');
+                  }}
+                  onOpenNotesTab={() => setActiveTab('notes')}
+                  onOpenGoalsTab={() => setActiveTab('weekly')}
+                />
+              )}
 
               {activeTab === 'weekly' && (
                 <WeeklyGoalsView

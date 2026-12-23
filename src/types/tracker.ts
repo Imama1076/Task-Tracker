@@ -25,6 +25,7 @@ export type WeeklyGoalStatus = 'active' | 'achieved' | 'alternative' | 'missed';
 export type WorkspaceTab =
   | 'dashboard'
   | 'tasks'
+  | 'calendar'
   | 'weekly'
   | 'schedule'
   | 'history'
