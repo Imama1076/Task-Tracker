@@ -83,6 +83,17 @@ export interface RecurringDayOverride {
   hiddenForDay?: boolean;
 }
 
+export interface FullDayOverride {
+  dateKey: string;
+  mode: 'task' | 'text';
+  content: string;
+  priority?: Priority;
+  category?: TaskCategory;
+  includeDailyTasks: boolean;
+  taskId?: string;
+  updatedAt: string;
+}
+
 export interface OneOffTask {
   id: string;
   title: string;
@@ -219,6 +230,7 @@ export interface AppState {
   lastActiveWeek: string;
   recurringTasks: RecurringTask[];
   recurringOverridesByDate: Record<string, Record<string, RecurringDayOverride>>;
+  fullDayOverridesByDate: Record<string, FullDayOverride>;
   oneOffTasks: OneOffTask[];
   weeklyGoals: WeeklyGoal[];
   notesByDate: Record<string, DailyNoteEntry>;

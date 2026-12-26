@@ -6,6 +6,7 @@ import {
   DailyNoteEntry,
   DailyReflectionEntry,
   DailyWaterEntry,
+  FullDayOverride,
   GoalDailyLogEntry,
   OneOffTask,
   QuoteCategory,
@@ -138,8 +139,40 @@ export function buildDailySnapshot(
   recurringTasks: RecurringTask[],
   oneOffTasks: OneOffTask[],
   overridesByDate: Record<string, Record<string, RecurringDayOverride>>,
-  extraFocusSeconds: number = 0
+  extraFocusSeconds: number = 0,
+  fullDayOverridesByDate?: Record<string, FullDayOverride>
 ): DailyHistoryEntry {
+  const fullOverride = fullDayOverridesByDate?.[dateKey];
+
+  if (fullOverride && !fullOverride.includeDailyTasks) {
+    if (fullOverride.mode === 'text') {
+      return recomputeDailyHistoryEntry(dateKey, [], extraFocusSeconds);
+    }
+    const overrideOneOff = oneOffTasks.find(
+      (t) => !t.archived && (fullOverride.taskId ? t.id === fullOverride.taskId : t.scheduledDate === dateKey && t.title === fullOverride.content)
+    );
+    const soloSnapshot: DailyHistoryTaskSnapshot[] = overrideOneOff
+      ? [
+          {
+            id: overrideOneOff.id,
+            title: overrideOneOff.title,
+            type: 'one-off' as const,
+            category: overrideOneOff.category,
+            priority: overrideOneOff.priority,
+            status: overrideOneOff.status,
+            timeSpentSeconds: overrideOneOff.timeSpentSeconds ?? 0,
+            targetMinutes: overrideOneOff.targetMinutes,
+            completedAt: overrideOneOff.completedAt,
+            alternativeText: overrideOneOff.alternativeText,
+            justification: overrideOneOff.justification,
+            performanceRating: overrideOneOff.performanceRating,
+            comments: overrideOneOff.comments,
+          },
+        ]
+      : [];
+    return recomputeDailyHistoryEntry(dateKey, soloSnapshot, extraFocusSeconds);
+  }
+
   const effectiveRecurring = recurringTasks
     .map((t) => getEffectiveRecurringTask(t, dateKey, overridesByDate))
     .filter((t) => !t.hiddenForDay);
@@ -188,6 +221,39 @@ export function getPastDayBaseTasks(
   state: AppState,
   dateKey: string
 ): DailyHistoryTaskSnapshot[] {
+  const fullOverride = state.fullDayOverridesByDate?.[dateKey];
+  if (fullOverride && !fullOverride.includeDailyTasks) {
+    if (fullOverride.mode === 'text') return [];
+    const entryTasks = state.historyByDate[dateKey]?.tasks;
+    if (entryTasks) {
+      return fullOverride.taskId
+        ? entryTasks.filter((t) => t.id === fullOverride.taskId)
+        : entryTasks.filter((t) => t.title === fullOverride.content);
+    }
+    const found = state.oneOffTasks.find(
+      (t) => fullOverride.taskId ? t.id === fullOverride.taskId : t.scheduledDate === dateKey && t.title === fullOverride.content
+    );
+    return found
+      ? [
+          {
+            id: found.id,
+            title: found.title,
+            type: 'one-off' as const,
+            category: found.category,
+            priority: found.priority,
+            status: found.status,
+            timeSpentSeconds: found.timeSpentSeconds ?? 0,
+            targetMinutes: found.targetMinutes,
+            completedAt: found.completedAt,
+            alternativeText: found.alternativeText,
+            justification: found.justification,
+            performanceRating: found.performanceRating,
+            comments: found.comments,
+          },
+        ]
+      : [];
+  }
+
   const existingEntry = state.historyByDate[dateKey];
   if (existingEntry) {
     return existingEntry.tasks;
@@ -249,6 +315,7 @@ export function createEmptyState(theme: 'light' | 'dark' = getPreferredTheme()):
     lastActiveWeek: weekKey,
     recurringTasks: [],
     recurringOverridesByDate: {},
+    fullDayOverridesByDate: {},
     oneOffTasks: [],
     weeklyGoals: [],
     notesByDate: {},
@@ -294,7 +361,8 @@ export function applyDateRollover(
       state.recurringTasks,
       state.oneOffTasks,
       state.recurringOverridesByDate,
-      state.focusSecondsByDate[prevDate] ?? 0
+      state.focusSecondsByDate[prevDate] ?? 0,
+      state.fullDayOverridesByDate
     );
 
     const resetRecurring: RecurringTask[] = state.recurringTasks.map((task) => ({
@@ -326,7 +394,8 @@ export function applyDateRollover(
       resetRecurring,
       updatedOneOffs,
       state.recurringOverridesByDate,
-      state.focusSecondsByDate[targetDateKey] ?? 0
+      state.focusSecondsByDate[targetDateKey] ?? 0,
+      state.fullDayOverridesByDate
     );
 
     const preservedTimer =
@@ -461,7 +530,8 @@ export function loadAppState(): {
             validated.recurringTasks,
             validated.oneOffTasks,
             validated.recurringOverridesByDate,
-            nextFocus
+            nextFocus,
+            validated.fullDayOverridesByDate
           );
           validated = {
             ...validated,
@@ -817,6 +887,31 @@ export function normalizeImportedState(raw: unknown): AppState {
     }
   }
 
+  const fullDayOverridesByDate: Record<string, FullDayOverride> = {};
+  if (
+    obj.fullDayOverridesByDate &&
+    typeof obj.fullDayOverridesByDate === 'object' &&
+    !Array.isArray(obj.fullDayOverridesByDate)
+  ) {
+    for (const dateKey of Object.keys(obj.fullDayOverridesByDate)) {
+      if (!isSafeDateKey(dateKey)) continue;
+      const ov = obj.fullDayOverridesByDate[dateKey];
+      if (!ov || typeof ov !== 'object') continue;
+      const content = clampText(ov.content, 1000).trim();
+      if (!content) continue;
+      fullDayOverridesByDate[dateKey] = {
+        dateKey,
+        mode: ov.mode === 'text' ? 'text' : 'task',
+        content,
+        priority: ov.priority ? validPriority(ov.priority) : undefined,
+        category: ov.category ? validCategory(ov.category) : undefined,
+        includeDailyTasks: Boolean(ov.includeDailyTasks),
+        taskId: typeof ov.taskId === 'string' && !FORBIDDEN_KEYS.has(ov.taskId) ? ov.taskId.slice(0, 64) : undefined,
+        updatedAt: typeof ov.updatedAt === 'string' ? ov.updatedAt.slice(0, 40) : new Date().toISOString(),
+      };
+    }
+  }
+
   const historyByDate: Record<string, DailyHistoryEntry> = {};
   if (obj.historyByDate && typeof obj.historyByDate === 'object' && !Array.isArray(obj.historyByDate)) {
     for (const dateKey of Object.keys(obj.historyByDate)) {
@@ -874,6 +969,7 @@ export function normalizeImportedState(raw: unknown): AppState {
         : base.lastActiveWeek,
     recurringTasks,
     recurringOverridesByDate,
+    fullDayOverridesByDate,
     oneOffTasks,
     weeklyGoals,
     notesByDate,

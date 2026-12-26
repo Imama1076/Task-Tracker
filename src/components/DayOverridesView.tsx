@@ -1,9 +1,12 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import {
   Briefcase,
   CalendarDays,
+  CheckSquare,
   Eye,
   EyeOff,
+  FileText,
+  Layers,
   MessageSquare,
   Plus,
   Repeat,
@@ -11,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  FullDayOverride,
   OneOffTask,
   Priority,
   RecurringDayOverride,
@@ -24,10 +28,21 @@ import { ConfirmDialog } from './ConfirmDialog';
 
 interface DayOverridesViewProps {
   todayKey: string;
+  initialDate?: string;
   recurringTasks: RecurringTask[];
   oneOffTasks: OneOffTask[];
   overridesByDate: Record<string, Record<string, RecurringDayOverride>>;
+  fullDayOverridesByDate: Record<string, FullDayOverride>;
   privacyBlur?: boolean;
+  onSaveFullDayOverride: (payload: {
+    dateKey: string;
+    mode: 'task' | 'text';
+    content: string;
+    priority: Priority;
+    category: TaskCategory;
+    includeDailyTasks: boolean;
+  }) => void;
+  onClearFullDayOverride: (dateKey: string) => void;
   onAddScheduledOneOff: (payload: {
     title: string;
     priority: Priority;
@@ -48,10 +63,14 @@ interface DayOverridesViewProps {
 
 export function DayOverridesView({
   todayKey,
+  initialDate,
   recurringTasks,
   oneOffTasks,
   overridesByDate,
+  fullDayOverridesByDate,
   privacyBlur = false,
+  onSaveFullDayOverride,
+  onClearFullDayOverride,
   onAddScheduledOneOff,
   onSetRecurringDayOverride,
   onDeleteOneOff,
@@ -60,7 +79,7 @@ export function DayOverridesView({
   onDeleteOneOffComment,
   onDeleteDay,
 }: DayOverridesViewProps) {
-  const [selectedDate, setSelectedDate] = useState<string>(todayKey);
+  const [selectedDate, setSelectedDate] = useState<string>(initialDate ?? todayKey);
   const [newTitle, setNewTitle] = useState('');
   const [newPriority, setNewPriority] = useState<Priority>('medium');
   const [newCategory, setNewCategory] = useState<TaskCategory>('general');
@@ -70,6 +89,45 @@ export function DayOverridesView({
   const [editingOverrideTaskId, setEditingOverrideTaskId] = useState<string | null>(null);
   const [overrideTitle, setOverrideTitle] = useState('');
   const [overridePriority, setOverridePriority] = useState<Priority>('medium');
+
+  // Full-Day Override form state synced to selectedDate
+  const activeFullOverride = fullDayOverridesByDate[selectedDate];
+  const [fullMode, setFullMode] = useState<'task' | 'text'>(activeFullOverride?.mode ?? 'task');
+  const [fullContent, setFullContent] = useState(activeFullOverride?.content ?? '');
+  const [fullPriority, setFullPriority] = useState<Priority>(activeFullOverride?.priority ?? 'high');
+  const [fullCategory, setFullCategory] = useState<TaskCategory>(
+    activeFullOverride?.category ?? 'general'
+  );
+  const [includeDailyTasks, setIncludeDailyTasks] = useState<boolean>(
+    activeFullOverride?.includeDailyTasks ?? false
+  );
+
+  useEffect(() => {
+    if (initialDate) setSelectedDate(initialDate);
+  }, [initialDate]);
+
+  useEffect(() => {
+    const ov = fullDayOverridesByDate[selectedDate];
+    setFullMode(ov?.mode ?? 'task');
+    setFullContent(ov?.content ?? '');
+    setFullPriority(ov?.priority ?? 'high');
+    setFullCategory(ov?.category ?? 'general');
+    setIncludeDailyTasks(ov?.includeDailyTasks ?? false);
+  }, [selectedDate, fullDayOverridesByDate]);
+
+  const handleSaveFullOverride = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = fullContent.trim();
+    if (!trimmed) return;
+    onSaveFullDayOverride({
+      dateKey: selectedDate,
+      mode: fullMode,
+      content: trimmed,
+      priority: fullPriority,
+      category: fullCategory,
+      includeDailyTasks,
+    });
+  };
 
   const dateOneOffs = oneOffTasks.filter(
     (t) => !t.archived && t.scheduledDate === selectedDate
@@ -156,6 +214,141 @@ export function DayOverridesView({
             </button>
           </div>
         </div>
+      </section>
+
+      {/* Full-Day Override Section (Replaces all regular tasks with a single Task or Text Note) */}
+      <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/60">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3.5 dark:border-slate-800">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Layers className="h-4 w-4 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
+              <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+                Full-Day Override — {formatFullDate(selectedDate)}
+              </h3>
+              {activeFullOverride && (
+                <span className="rounded-md bg-[#0E4E7B]/10 px-2 py-0.5 text-[11px] font-semibold text-[#0E4E7B] dark:bg-sky-500/20 dark:text-sky-300">
+                  {activeFullOverride.includeDailyTasks
+                    ? 'Active (+ Daily Tasks)'
+                    : 'Active (Only This Override)'}
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Replace all regular tasks on {selectedDate} with either a single trackable task or a plain text note. Toggle below if you also want your daily tasks included.
+            </p>
+          </div>
+
+          {activeFullOverride && (
+            <button
+              type="button"
+              onClick={() => onClearFullDayOverride(selectedDate)}
+              className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Clear Override</span>
+            </button>
+          )}
+        </div>
+
+        <form onSubmit={handleSaveFullOverride} className="mt-4 space-y-3.5">
+          {/* Mode Chooser: Override Task vs Plain Text / Note */}
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
+              Override Type:
+            </span>
+            <div className="inline-flex rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => setFullMode('task')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  fullMode === 'task'
+                    ? 'bg-white text-[#0E4E7B] shadow-xs dark:bg-slate-900 dark:text-sky-300'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+                }`}
+              >
+                <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Override Task</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFullMode('text')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  fullMode === 'text'
+                    ? 'bg-white text-[#0E4E7B] shadow-xs dark:bg-slate-900 dark:text-sky-300'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+                }`}
+              >
+                <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Text / Work Note Only</span>
+              </button>
+            </div>
+          </div>
+
+          {fullMode === 'task' ? (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+              <input
+                type="text"
+                value={fullContent}
+                onChange={(e) => setFullContent(e.target.value)}
+                placeholder="Write the single task / work item for this day..."
+                className="rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0E4E7B] focus:bg-white focus:outline-none sm:col-span-7 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+              <select
+                aria-label="Override task category"
+                value={fullCategory}
+                onChange={(e) => setFullCategory(e.target.value as TaskCategory)}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 sm:col-span-2 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              >
+                <option value="general">General</option>
+                <option value="client">Client Work</option>
+              </select>
+              <select
+                aria-label="Override task priority"
+                value={fullPriority}
+                onChange={(e) => setFullPriority(e.target.value as Priority)}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 sm:col-span-3 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              >
+                <option value="high">High priority</option>
+                <option value="medium">Medium priority</option>
+                <option value="low">Low priority</option>
+              </select>
+            </div>
+          ) : (
+            <textarea
+              rows={2}
+              value={fullContent}
+              onChange={(e) => setFullContent(e.target.value)}
+              placeholder="Write what this day is for (e.g., Rest day, Client launch only, Traveling, Sick leave)..."
+              className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0E4E7B] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            />
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+              <input
+                type="checkbox"
+                checked={includeDailyTasks}
+                onChange={(e) => setIncludeDailyTasks(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 accent-[#0E4E7B] focus:ring-[#0E4E7B]"
+              />
+              <span>
+                Also keep regular daily tasks on {selectedDate}{' '}
+                <span className="text-slate-400 dark:text-slate-500">
+                  (unchecked = show only this override)
+                </span>
+              </span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={!fullContent.trim()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0E4E7B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#135D90] disabled:opacity-45"
+            >
+              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{activeFullOverride ? 'Update Day Override' : 'Save Day Override'}</span>
+            </button>
+          </div>
+        </form>
       </section>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">

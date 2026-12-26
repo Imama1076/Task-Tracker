@@ -12,6 +12,7 @@ import {
   DailyHistoryEntry,
   DailyNoteEntry,
   DailyReflectionEntry,
+  FullDayOverride,
   OneOffTask,
   Priority,
   RecurringDayOverride,
@@ -45,6 +46,7 @@ interface CalendarViewProps {
   recurringTasks: RecurringTask[];
   oneOffTasks: OneOffTask[];
   overridesByDate: Record<string, Record<string, RecurringDayOverride>>;
+  fullDayOverridesByDate?: Record<string, FullDayOverride>;
   historyByDate: Record<string, DailyHistoryEntry>;
   goals: WeeklyGoal[];
   notesByDate: Record<string, DailyNoteEntry>;
@@ -92,6 +94,7 @@ export function CalendarView({
   recurringTasks,
   oneOffTasks,
   overridesByDate,
+  fullDayOverridesByDate,
   historyByDate,
   goals,
   notesByDate,
@@ -187,10 +190,43 @@ export function CalendarView({
     }
 
     if (isFuture) {
+      const fullOv = fullDayOverridesByDate?.[dateKey];
+      const scheduled = oneOffTasks.filter((t) => !t.archived && t.scheduledDate === dateKey);
+
+      if (fullOv && !fullOv.includeDailyTasks) {
+        const items =
+          fullOv.mode === 'task'
+            ? scheduled
+                .filter((t) =>
+                  fullOv.taskId ? t.id === fullOv.taskId : t.title === fullOv.content
+                )
+                .map((t) => ({
+                  id: t.id,
+                  title: t.title,
+                  status: 'active' as TaskOutcomeStatus,
+                  timeSpentSeconds: 0,
+                  priority: t.priority,
+                  category: t.category,
+                }))
+            : [];
+        return {
+          dateKey,
+          totalTasks: items.length,
+          doneCount: 0,
+          rate: 0,
+          focusSeconds: 0,
+          scheduledOneOffCount: items.length,
+          goalEndCount,
+          hasNote,
+          isFuture: true,
+          isToday: false,
+          items,
+        };
+      }
+
       const effRecurring = recurringTasks
         .map((t) => getEffectiveRecurringTask(t, dateKey, overridesByDate))
         .filter((e) => !e.hiddenForDay);
-      const scheduled = oneOffTasks.filter((t) => !t.archived && t.scheduledDate === dateKey);
 
       const items = [
         ...scheduled.map((t) => ({
@@ -269,6 +305,7 @@ export function CalendarView({
   const monthSummary = { activeDays, totalSecs, totalDone, goalDeadlines };
 
   const selectedDay = getDayData(selectedDateKey);
+  const selectedFullOverride = fullDayOverridesByDate?.[selectedDateKey];
   const selectedGoals = goals.filter((g) => {
     const startKey = g.startDate ?? g.weekStart;
     const endKey = g.endDate ?? shiftDateKey(g.weekStart, 6);
@@ -439,6 +476,12 @@ export function CalendarView({
                     </span>
 
                     <div className="flex items-center gap-1">
+                      {fullDayOverridesByDate?.[cell.dateKey] && (
+                        <span
+                          title={`Day override: ${fullDayOverridesByDate[cell.dateKey].content}`}
+                          className="h-1.5 w-1.5 rounded-full bg-[#0E4E7B] dark:bg-sky-300"
+                        />
+                      )}
                       {info.goalEndCount > 0 && (
                         <span
                           title={`${info.goalEndCount} goal deadline`}
@@ -529,6 +572,22 @@ export function CalendarView({
               </div>
             )}
           </div>
+
+          {selectedFullOverride && (
+            <div className="rounded-lg border border-[#0E4E7B]/30 bg-sky-50/90 px-3 py-2 text-xs dark:border-sky-700/60 dark:bg-sky-950/40">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-[#0E4E7B] dark:text-sky-300">
+                Day Override ({selectedFullOverride.mode === 'text' ? 'Note Only' : 'Task'}
+                {selectedFullOverride.includeDailyTasks ? ' + Daily' : ' Only'})
+              </p>
+              <p
+                className={`mt-0.5 font-medium text-slate-800 dark:text-slate-100 ${
+                  privacyBlur ? 'blur-[4px] select-none' : ''
+                }`}
+              >
+                {selectedFullOverride.content}
+              </p>
+            </div>
+          )}
 
           {/* Tasks for selected day */}
           <div>
