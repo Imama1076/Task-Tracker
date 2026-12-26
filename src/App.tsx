@@ -3905,6 +3905,92 @@ export default function App() {
             </section>
           ))}
         </div>
+      ) : statusFilter === 'all' ? (
+        <div className="space-y-6">
+          {(
+            [
+              {
+                id: 'active',
+                label: 'Active',
+                dotClass: 'bg-[#0E4E7B] dark:bg-sky-400',
+                items: filteredTasks.filter((t) => t.status === 'active'),
+              },
+              {
+                id: 'adjusted',
+                label: 'Adjusted & Alternative',
+                dotClass: 'bg-amber-500',
+                items: filteredTasks.filter(
+                  (t) =>
+                    t.status === 'alternative' ||
+                    t.status === 'skipped' ||
+                    t.status === 'client_deferred'
+                ),
+              },
+              {
+                id: 'completed',
+                label: 'Completed',
+                dotClass: 'bg-emerald-600',
+                items: filteredTasks.filter((t) => t.status === 'completed'),
+              },
+            ] as const
+          )
+            .filter((group) => group.items.length > 0)
+            .map((group) => (
+              <section key={group.id} className="space-y-2.5">
+                <header className="flex items-center justify-between border-b border-slate-200/80 pb-2 dark:border-slate-800">
+                  <div className="flex items-center gap-2">
+                    <span className={`h-3.5 w-1 rounded-full ${group.dotClass}`} aria-hidden="true" />
+                    <h3 className="font-display text-xs font-bold text-slate-800 dark:text-slate-100">
+                      {group.label}
+                    </h3>
+                    <span className="font-mono text-[11px] font-medium tabular-nums text-slate-500 dark:text-slate-400">
+                      {group.items.length}
+                    </span>
+                  </div>
+                </header>
+                <div className="space-y-2.5">
+                  <AnimatePresence initial={false}>
+                    {group.items.map((task) => (
+                      <TaskItem
+                        key={task.id}
+                        task={task}
+                        privacyBlur={state.settings.privacyBlur}
+                        isPastDay={isChecklistPastDay}
+                        isTimerRunning={
+                          state.activeTaskTimer?.taskId === task.id &&
+                          activeTimerDateKey === targetChecklistDate
+                        }
+                        activeClientTasks={activeHighClientTasks}
+                        minJustificationLength={state.settings.minJustificationLength}
+                        onToggleComplete={handleToggleComplete}
+                        onToggleTaskTimer={handleToggleTaskTimer}
+                        onResetTaskTimer={handleResetTaskTimer}
+                        onAdjustTaskTimer={handleAdjustTaskTimer}
+                        onSetTaskTimerSeconds={handleSetTaskTimerSeconds}
+                        onSetTaskTargetMinutes={handleSetTaskTargetMinutes}
+                        onSaveAlternative={handleSaveAlternative}
+                        onSaveJustification={handleSaveJustification}
+                        onAddComment={(t, text) => handleAddTaskComment(t.id, t.type, text)}
+                        onEditComment={(t, commentId, text) =>
+                          handleEditTaskComment(t.id, t.type, commentId, text)
+                        }
+                        onDeleteComment={(t, commentId) =>
+                          handleDeleteTaskComment(t.id, t.type, commentId)
+                        }
+                        onRestoreActive={handleRestoreActive}
+                        onSetPerformanceRating={(t, rating) =>
+                          handleSetTaskPerformance(t, rating, targetChecklistDate)
+                        }
+                        onUpdateTask={handleUpdateTask}
+                        onHideRecurringForToday={handleHideRecurringForToday}
+                        onDeleteTask={handleDeleteTask}
+                      />
+                    ))}
+                  </AnimatePresence>
+                </div>
+              </section>
+            ))}
+        </div>
       ) : (
         <div className="space-y-2.5">
           <AnimatePresence initial={false}>
@@ -3973,9 +4059,11 @@ export default function App() {
   const showRightSummaryRail = activeTab === 'tasks';
 
   return (
-    <div className="flex min-h-screen bg-[#F7F9FC] text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
+    <div className="flex min-h-screen bg-[#F6F8FB] text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
       <Sidebar
         activeTab={activeTab}
+        activeTaskCount={unifiedTasks.filter((t) => t.status === 'active').length}
+        activeGoalCount={state.weeklyGoals.filter((g) => g.status === 'active').length}
         onSelectTab={setActiveTab}
         onOpenNewTask={() => setIsNewTaskModalOpen(true)}
         mobileOpen={mobileMenuOpen}

@@ -15,6 +15,8 @@ import { WorkspaceTab } from '../types/tracker';
 
 interface SidebarProps {
   activeTab: WorkspaceTab;
+  activeTaskCount?: number;
+  activeGoalCount?: number;
   onSelectTab: (tab: WorkspaceTab) => void;
   onOpenNewTask: () => void;
   mobileOpen: boolean;
@@ -37,6 +39,8 @@ const TOOL_NAV_ITEMS: { id: WorkspaceTab; label: string; icon: typeof LayoutDash
 
 export function Sidebar({
   activeTab,
+  activeTaskCount = 0,
+  activeGoalCount = 0,
   onSelectTab,
   onOpenNewTask,
   mobileOpen,
@@ -47,19 +51,26 @@ export function Sidebar({
     onCloseMobile();
   };
 
+  const getCountForTab = (id: WorkspaceTab): number => {
+    if (id === 'tasks') return activeTaskCount;
+    if (id === 'weekly') return activeGoalCount;
+    return 0;
+  };
+
   const renderNavGroup = (
     items: { id: WorkspaceTab; label: string; icon: typeof LayoutDashboard }[]
   ) =>
     items.map((item) => {
       const Icon = item.icon;
       const isActive = activeTab === item.id;
+      const count = getCountForTab(item.id);
       return (
         <button
           key={item.id}
           type="button"
           onClick={() => handleNav(item.id)}
           aria-current={isActive ? 'page' : undefined}
-          className={`relative group flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
+          className={`relative group flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13.5px] font-medium transition-colors whitespace-nowrap ${
             isActive
               ? 'text-white'
               : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-100'
@@ -69,7 +80,7 @@ export function Sidebar({
             <motion.span
               layoutId="sidebar-active-bg"
               transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-              className="absolute inset-0 rounded-lg bg-[#0E4E7B] shadow-[0_6px_18px_-4px_rgba(14,78,123,0.6)]"
+              className="absolute inset-0 rounded-xl bg-[#0E4E7B] shadow-[0_6px_18px_-4px_rgba(14,78,123,0.55)]"
             />
           )}
           <Icon
@@ -78,7 +89,16 @@ export function Sidebar({
             }`}
             aria-hidden="true"
           />
-          <span className="relative z-10 truncate">{item.label}</span>
+          <span className="relative z-10 flex-1 text-left truncate">{item.label}</span>
+          {count > 0 && (
+            <span
+              className={`relative z-10 font-mono text-[11px] font-medium tabular-nums ${
+                isActive ? 'text-sky-100' : 'text-slate-500 group-hover:text-slate-300'
+              }`}
+            >
+              {count}
+            </span>
+          )}
         </button>
       );
     });

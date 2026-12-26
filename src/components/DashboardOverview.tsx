@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Flag,
   ListTodo,
   Plus,
   Target,
@@ -46,6 +47,68 @@ interface DashboardOverviewProps {
   onOpenNewTask: () => void;
 }
 
+interface MiniRingProps {
+  pct: number;
+  strokeColor: string;
+  label: string;
+}
+
+function MiniProgressRing({ pct, strokeColor, label }: MiniRingProps) {
+  const clamped = Math.min(100, Math.max(0, pct));
+  const r = 17;
+  const circumference = 2 * Math.PI * r;
+  const offset = circumference * (1 - clamped / 100);
+  return (
+    <div
+      className="relative flex h-11 w-11 shrink-0 items-center justify-center"
+      role="img"
+      aria-label={`${label}: ${clamped}%`}
+    >
+      <svg viewBox="0 0 42 42" className="h-full w-full -rotate-90">
+        <circle
+          cx="21"
+          cy="21"
+          r={r}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="3.8"
+          className="text-slate-200/90 dark:text-slate-800"
+        />
+        <motion.circle
+          cx="21"
+          cy="21"
+          r={r}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth="3.8"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          initial={{ strokeDashoffset: circumference }}
+          animate={{ strokeDashoffset: offset }}
+          transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+        />
+      </svg>
+      <span className="absolute font-mono text-[10px] font-semibold tabular-nums text-slate-800 dark:text-slate-100">
+        {clamped}%
+      </span>
+    </div>
+  );
+}
+
+/** Smooth cubic bezier SVG path generator (Tasky.io style curve) */
+function buildSmoothPath(points: { x: number; y: number }[]): string {
+  if (points.length === 0) return '';
+  if (points.length === 1) return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+  let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const curr = points[i];
+    const next = points[i + 1];
+    const cpx = (curr.x + next.x) / 2;
+    d += ` C ${cpx.toFixed(1)} ${curr.y.toFixed(1)}, ${cpx.toFixed(1)} ${next.y.toFixed(1)}, ${next.x.toFixed(1)} ${next.y.toFixed(1)}`;
+  }
+  return d;
+}
+
 export function DashboardOverview({
   todayKey,
   selectedDateKey,
@@ -79,6 +142,10 @@ export function DashboardOverview({
   const adjustedCount = skipped + clientDeferred;
   const positiveDone = completed + alternative;
 
+  const highCount = tasks.filter((t) => t.priority === 'high').length;
+  const mediumCount = tasks.filter((t) => t.priority === 'medium').length;
+  const lowCount = tasks.filter((t) => t.priority === 'low').length;
+
   const taskSecondsSum = tasks.reduce((sum, t) => sum + (t.timeSpentSeconds ?? 0), 0);
   const totalTrackedSelectedSeconds = Math.max(taskSecondsSum, selectedDayFocusSeconds);
   const timedTasksCount = tasks.filter((t) => (t.timeSpentSeconds ?? 0) > 0).length;
@@ -90,6 +157,10 @@ export function DashboardOverview({
       : total > 0 && clientDeferred === total
       ? 100
       : 0;
+
+  const doneSharePct = total > 0 ? Math.round((positiveDone / total) * 100) : 0;
+  const pendingSharePct = total > 0 ? Math.round((pendingCount / total) * 100) : 0;
+  const adjustedSharePct = total > 0 ? Math.round((adjustedCount / total) * 100) : 0;
 
   const perfSummary = computePerformanceSummary(tasks);
   const selectedLabel = formatReadableDate(selectedDateKey, todayKey);
@@ -174,15 +245,13 @@ export function DashboardOverview({
       : Math.max(4, Math.ceil(rawMaxChartVal / 2) * 2);
 
   const yTicks =
-    chartMetric === 'learning'
-      ? [0, 50, 100]
-      : [0, yAxisMax / 2, yAxisMax];
+    chartMetric === 'learning' ? [0, 50, 100] : [0, yAxisMax / 2, yAxisMax];
 
   const svgWidth = 640;
-  const svgHeight = 185;
+  const svgHeight = 186;
   const padLeft = 44;
   const padRight = 18;
-  const padTop = 18;
+  const padTop = 26;
   const padBottom = 26;
   const plotWidth = svgWidth - padLeft - padRight;
   const plotHeight = svgHeight - padTop - padBottom;
@@ -197,9 +266,7 @@ export function DashboardOverview({
     return { ...pt, x, y, idx };
   });
 
-  const linePath = plottedNodes
-    .map((n, i) => `${i === 0 ? 'M' : 'L'} ${n.x.toFixed(1)} ${n.y.toFixed(1)}`)
-    .join(' ');
+  const linePath = buildSmoothPath(plottedNodes);
   const areaPath =
     plottedNodes.length > 0
       ? `${linePath} L ${plottedNodes[plottedNodes.length - 1].x.toFixed(1)} ${(
@@ -207,12 +274,11 @@ export function DashboardOverview({
         ).toFixed(1)} L ${plottedNodes[0].x.toFixed(1)} ${(padTop + plotHeight).toFixed(1)} Z`
       : '';
 
-  // Semi-circle target gauge geometry
-  const gaugeRadius = 70;
-  const gaugeArcLength = Math.PI * gaugeRadius;
-  const gaugeOffset = gaugeArcLength * (1 - Math.min(100, Math.max(0, adjustedRate)) / 100);
+  const activeNode = plottedNodes.find(
+    (n) => n.dateKey === (hoveredDateKey ?? selectedDateKey)
+  );
 
-  // Ongoing goals (top 3 soonest)
+  // Ongoing goals (top 3 soonest) rendered as Taskz-inspired bold capsule bars
   const ongoingGoals = [...goals]
     .filter((g) => g.status === 'active')
     .sort((a, b) => {
@@ -232,7 +298,7 @@ export function DashboardOverview({
     return { label: `${diffDays}d left`, isUrgent: diffDays <= 2 };
   };
 
-  // Real follow-ups (max 3 so dashboard stays compact & scroll-free)
+  // Real follow-ups (max 3)
   const attentionTasks = tasks
     .filter(
       (t) =>
@@ -248,7 +314,33 @@ export function DashboardOverview({
     })
     .slice(0, 3);
 
-  const activeNode = plottedNodes.find((n) => n.dateKey === (hoveredDateKey ?? selectedDateKey));
+  const GOAL_BAR_STYLES = [
+    {
+      track: 'bg-sky-100/85 dark:bg-sky-950/50',
+      fill: 'bg-[#0E4E7B] dark:bg-sky-600',
+      text: 'text-[#0E4E7B] dark:text-sky-300',
+    },
+    {
+      track: 'bg-emerald-100/75 dark:bg-emerald-950/45',
+      fill: 'bg-emerald-600 dark:bg-emerald-600',
+      text: 'text-emerald-700 dark:text-emerald-300',
+    },
+    {
+      track: 'bg-amber-100/80 dark:bg-amber-950/45',
+      fill: 'bg-amber-500 dark:bg-amber-500',
+      text: 'text-amber-700 dark:text-amber-300',
+    },
+  ];
+
+  const activeNodeText = activeNode
+    ? chartMetric === 'learning'
+      ? `${activeNode.learningVal}%`
+      : chartMetric === 'tasks'
+      ? `${activeNode.doneVal} done`
+      : activeNode.secs > 0
+      ? formatShortHoursMinutes(activeNode.secs)
+      : '0m'
+    : '';
 
   return (
     <div className="space-y-4">
@@ -302,7 +394,7 @@ export function DashboardOverview({
             </button>
           </div>
 
-          <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+          <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
             <Calendar className="h-3.5 w-3.5 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
             <input
               type="date"
@@ -323,7 +415,9 @@ export function DashboardOverview({
           {activeTimerTaskTitle && (
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0E4E7B] dark:text-sky-300">
               <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className={`max-w-[160px] truncate ${privacyBlur ? 'blur-[4px] select-none' : ''}`}>
+              <span
+                className={`max-w-[160px] truncate ${privacyBlur ? 'blur-[4px] select-none' : ''}`}
+              >
                 {activeTimerTaskTitle}
               </span>
             </span>
@@ -332,7 +426,7 @@ export function DashboardOverview({
           <button
             type="button"
             onClick={onOpenCalendarTab}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-[#0E4E7B]/40 hover:text-[#0E4E7B] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-sky-300"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-[#0E4E7B]/40 hover:text-[#0E4E7B] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-sky-300 whitespace-nowrap"
           >
             <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Calendar</span>
@@ -341,7 +435,7 @@ export function DashboardOverview({
           <button
             type="button"
             onClick={onOpenNewTask}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0E4E7B] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#135D90] active:scale-[0.98]"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0E4E7B] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#135D90] active:scale-[0.98] whitespace-nowrap"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Add Task</span>
@@ -349,78 +443,105 @@ export function DashboardOverview({
         </div>
       </div>
 
-      {/* Row 1: 4 Compact Ocean-Blue KPI Tiles */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {/* Row 1: 4 Taskbito-inspired soft-tinted KPI cards (1 single focal Ocean-Blue card) */}
+      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <button
           type="button"
           onClick={() => onOpenTasksWithStatus('all')}
-          className="flex flex-col justify-between rounded-xl bg-gradient-to-br from-[#06080D] to-[#0B2235] px-4 py-3.5 text-left text-white transition-transform hover:-translate-y-0.5"
+          className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 text-left transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-slate-700"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-sky-100/80">Total Tasks</span>
-            <ListTodo className="h-3.5 w-3.5 text-sky-300/80" aria-hidden="true" />
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+              <ListTodo className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span className="font-display text-xs font-semibold text-slate-700 dark:text-slate-200">
+              Total Tasks
+            </span>
           </div>
-          <p className="mt-2 font-mono text-2xl font-bold tabular-nums">{total}</p>
+          <div className="mt-3 flex items-baseline gap-2">
+            <p className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+              {total}
+            </p>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">{selectedLabel}</span>
+          </div>
         </button>
 
         <button
           type="button"
           onClick={() => onOpenTasksWithStatus('completed')}
-          className="flex flex-col justify-between rounded-xl bg-gradient-to-br from-[#0B395A] to-[#0E4E7B] px-4 py-3.5 text-left text-white transition-transform hover:-translate-y-0.5"
+          className="flex flex-col justify-between rounded-2xl border border-sky-200/80 bg-sky-50/70 p-4 text-left transition-colors hover:border-[#0E4E7B]/40 dark:border-sky-900/60 dark:bg-sky-950/30"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-sky-100/90">Completed</span>
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0E4E7B]/12 text-[#0E4E7B] dark:bg-sky-500/20 dark:text-sky-300">
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span className="font-display text-xs font-semibold text-slate-800 dark:text-slate-100">
+              Completed
+            </span>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <p className="font-mono text-2xl font-bold tabular-nums">{positiveDone}</p>
-            <span className="font-mono text-[11px] text-sky-100/75">{adjustedRate}%</span>
+          <div className="mt-3 flex items-baseline gap-2">
+            <p className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+              {positiveDone}
+            </p>
+            <span className="font-mono text-[11px] font-semibold tabular-nums text-[#0E4E7B] dark:text-sky-300">
+              {adjustedRate}% target
+            </span>
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => onOpenTasksWithStatus('active')}
-          className="flex flex-col justify-between rounded-xl bg-gradient-to-br from-[#0E4E7B] to-[#135D90] px-4 py-3.5 text-left text-white transition-transform hover:-translate-y-0.5"
+          className="flex flex-col justify-between rounded-2xl border border-amber-200/80 bg-amber-50/65 p-4 text-left transition-colors hover:border-amber-400/70 dark:border-amber-900/50 dark:bg-amber-950/25"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-sky-100/90">Pending</span>
-            <AlertCircle className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+              <AlertCircle className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span className="font-display text-xs font-semibold text-slate-800 dark:text-slate-100">
+              Pending
+            </span>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <p className="font-mono text-2xl font-bold tabular-nums">{pendingCount}</p>
-            {adjustedCount > 0 && (
-              <span className="text-[11px] text-sky-100/75">+{adjustedCount} adj</span>
-            )}
+          <div className="mt-3 flex items-baseline gap-2">
+            <p className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+              {pendingCount}
+            </p>
+            <span className="text-[11px] text-amber-800/80 dark:text-amber-300/80">
+              {adjustedCount > 0 ? `${adjustedCount} adjusted` : 'to finish'}
+            </span>
           </div>
         </button>
 
         <button
           type="button"
           onClick={onOpenTasksTab}
-          className="flex flex-col justify-between rounded-xl bg-gradient-to-br from-[#135D90] to-[#1A71AB] px-4 py-3.5 text-left text-white transition-transform hover:-translate-y-0.5"
+          className="flex flex-col justify-between rounded-2xl border border-[#0E4E7B] bg-gradient-to-br from-[#0B395A] to-[#0E4E7B] p-4 text-left text-white transition-transform hover:-translate-y-0.5"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-sky-100/90">Focus Time</span>
-            <Clock className="h-3.5 w-3.5 text-sky-200" aria-hidden="true" />
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/15 text-sky-100">
+              <Clock className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span className="font-display text-xs font-semibold text-sky-50">
+              Focus Time
+            </span>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
+          <div className="mt-3 flex items-baseline gap-2">
             <p className="font-mono text-2xl font-bold tabular-nums">
               {totalTrackedSelectedSeconds > 0
                 ? formatShortHoursMinutes(totalTrackedSelectedSeconds)
                 : '0m'}
             </p>
-            {timedTasksCount > 0 && (
-              <span className="text-[11px] text-sky-100/75">{timedTasksCount} timed</span>
-            )}
+            <span className="text-[11px] text-sky-100/80">
+              {timedTasksCount > 0 ? `${timedTasksCount} timed` : 'start timer'}
+            </span>
           </div>
         </button>
       </div>
 
-      {/* Row 2: Focal Trend Curve (8 cols) + Single Unified Target Gauge (4 cols) */}
+      {/* Row 2: Priority Breakdown + Smooth Focus Curve (8 cols) | Status Overview Mini-Rings (4 cols) */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-stretch">
-        <section className="rounded-xl border border-slate-200/80 bg-white/80 p-4 lg:col-span-8 dark:border-slate-800 dark:bg-slate-900/50">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 lg:col-span-8 dark:border-slate-800 dark:bg-slate-900/60">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div>
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
                 {chartMetric === 'time'
@@ -429,15 +550,30 @@ export function DashboardOverview({
                   ? 'Completed Tasks Trend'
                   : 'Learning Score Trend'}
               </h2>
-              <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                {activeNode
-                  ? chartMetric === 'learning'
-                    ? `${formatReadableDate(activeNode.dateKey, todayKey)}: ${activeNode.learningVal}% depth`
-                    : chartMetric === 'tasks'
-                    ? `${formatReadableDate(activeNode.dateKey, todayKey)}: ${activeNode.doneVal} done`
-                    : `${formatReadableDate(activeNode.dateKey, todayKey)}: ${formatShortHoursMinutes(activeNode.secs)}`
-                  : 'Click a point to view that day'}
-              </p>
+              {/* Taskbito-inspired inline Priority Breakdown counters */}
+              <div className="mt-1.5 flex flex-wrap items-center gap-4 text-xs text-slate-600 dark:text-slate-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <Flag className="h-3 w-3 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+                  <strong className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                    {highCount}
+                  </strong>
+                  <span>High</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Flag className="h-3 w-3 text-amber-500" aria-hidden="true" />
+                  <strong className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                    {mediumCount}
+                  </strong>
+                  <span>Medium</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Flag className="h-3 w-3 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
+                  <strong className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                    {lowCount}
+                  </strong>
+                  <span>Low</span>
+                </span>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -453,7 +589,7 @@ export function DashboardOverview({
                     key={m.id}
                     type="button"
                     onClick={() => setChartMetric(m.id)}
-                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
                       chartMetric === m.id
                         ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
                         : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
@@ -495,12 +631,12 @@ export function DashboardOverview({
             <svg
               viewBox={`0 0 ${svgWidth} ${svgHeight}`}
               role="img"
-              aria-label="Daily timeline trend chart"
+              aria-label="Smooth daily timeline trend chart"
               className="h-44 w-full overflow-visible"
             >
               <defs>
-                <linearGradient id="dashOceanArea" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#0E4E7B" stopOpacity="0.2" />
+                <linearGradient id="smoothOceanFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#0E4E7B" stopOpacity="0.18" />
                   <stop offset="100%" stopColor="#0E4E7B" stopOpacity="0.01" />
                 </linearGradient>
               </defs>
@@ -543,19 +679,32 @@ export function DashboardOverview({
                 );
               })}
 
-              {areaPath && <path d={areaPath} fill="url(#dashOceanArea)" />}
+              {/* Tasky.io amber active drop-line */}
+              {activeNode && (
+                <line
+                  x1={activeNode.x}
+                  y1={activeNode.y}
+                  x2={activeNode.x}
+                  y2={padTop + plotHeight}
+                  stroke="#E08E26"
+                  strokeWidth="1.5"
+                  strokeDasharray="3 3"
+                  opacity="0.75"
+                />
+              )}
+
+              {areaPath && <path d={areaPath} fill="url(#smoothOceanFill)" />}
               {linePath && (
                 <motion.path
                   key={`${chartMetric}-${chartSpan}-${chartPoints.length}`}
                   d={linePath}
                   fill="none"
                   stroke="#0E4E7B"
-                  strokeWidth="2.4"
+                  strokeWidth="2.5"
                   strokeLinecap="round"
-                  strokeLinejoin="round"
-                  initial={{ pathLength: 0.25, opacity: 0.7 }}
+                  initial={{ pathLength: 0.2, opacity: 0.7 }}
                   animate={{ pathLength: 1, opacity: 1 }}
-                  transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+                  transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
                 />
               )}
 
@@ -584,10 +733,10 @@ export function DashboardOverview({
                     <circle
                       cx={node.x}
                       cy={node.y}
-                      r={isSelected || isHovered ? 4.5 : 3.2}
+                      r={isSelected || isHovered ? 4.8 : 3.2}
                       fill="#FFFFFF"
                       stroke={isSelected || isHovered ? '#E08E26' : '#0E4E7B'}
-                      strokeWidth="2.2"
+                      strokeWidth="2.4"
                       className="dark:fill-slate-900"
                     />
                     {showLabel && (
@@ -607,98 +756,109 @@ export function DashboardOverview({
                   </g>
                 );
               })}
+
+              {/* Floating readout label above active/hovered point */}
+              {activeNode && (
+                <text
+                  x={activeNode.x}
+                  y={Math.max(12, activeNode.y - 10)}
+                  textAnchor="middle"
+                  className="fill-[#0E4E7B] font-mono text-[11px] font-bold tabular-nums dark:fill-sky-300"
+                >
+                  {activeNodeText}
+                </text>
+              )}
             </svg>
           </div>
         </section>
 
-        {/* Single Unified Target Gauge Panel */}
-        <section className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 lg:col-span-4 dark:border-slate-800 dark:bg-slate-900/50">
+        {/* Taskbito + Taskz Status Overview Panel with 3 live SVG circular progress rings */}
+        <section className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 lg:col-span-4 dark:border-slate-800 dark:bg-slate-900/60">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
-                Daily Target
+                Status Overview
               </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">{selectedLabel}</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {selectedLabel} · {total} total
+              </p>
             </div>
             {perfSummary.ratedCount > 0 && (
-              <span className="font-mono text-[11px] font-semibold text-[#0E4E7B] dark:text-sky-300">
+              <span className="font-mono text-[11px] font-semibold tabular-nums text-[#0E4E7B] dark:text-sky-300">
                 {perfSummary.averageScore}% depth
               </span>
             )}
           </div>
 
-          <div className="relative mx-auto my-2 flex w-full max-w-[205px] items-center justify-center">
-            <svg viewBox="0 0 180 102" className="w-full overflow-visible" role="img" aria-label="Task target gauge">
-              <path
-                d={`M ${90 - gaugeRadius} 88 A ${gaugeRadius} ${gaugeRadius} 0 0 1 ${90 + gaugeRadius} 88`}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="13"
-                strokeLinecap="round"
-                className="text-slate-200 dark:text-slate-800"
-              />
-              <motion.path
-                d={`M ${90 - gaugeRadius} 88 A ${gaugeRadius} ${gaugeRadius} 0 0 1 ${90 + gaugeRadius} 88`}
-                fill="none"
-                stroke="#0E4E7B"
-                strokeWidth="13"
-                strokeLinecap="round"
-                strokeDasharray={gaugeArcLength}
-                initial={{ strokeDashoffset: gaugeArcLength }}
-                animate={{ strokeDashoffset: gaugeOffset }}
-                transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
-              />
-            </svg>
-            <div className="absolute bottom-1 text-center">
-              <p className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50">
-                {adjustedRate}%
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {positiveDone}/{effectiveDenominator} done
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 border-t border-slate-200/80 pt-3 text-center dark:border-slate-800">
+          <div className="my-3 space-y-2.5">
             <button
               type="button"
               onClick={() => onOpenTasksWithStatus('completed')}
-              className="rounded-lg py-1 transition-colors hover:bg-white dark:hover:bg-slate-800"
+              className="flex w-full items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/60 px-3.5 py-2.5 text-left transition-colors hover:border-[#0E4E7B]/40 hover:bg-sky-50/50 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:bg-sky-950/25"
             >
-              <p className="font-mono text-sm font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
-                {positiveDone}
-              </p>
-              <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Done</p>
+              <div>
+                <p className="font-display text-xs font-bold text-slate-900 dark:text-slate-100">
+                  Completed
+                </p>
+                <p className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                  {positiveDone} {positiveDone === 1 ? 'task' : 'tasks'}
+                </p>
+              </div>
+              <MiniProgressRing
+                pct={doneSharePct}
+                strokeColor="#0E4E7B"
+                label="Completed tasks share"
+              />
             </button>
+
             <button
               type="button"
               onClick={() => onOpenTasksWithStatus('active')}
-              className="rounded-lg py-1 transition-colors hover:bg-white dark:hover:bg-slate-800"
+              className="flex w-full items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/60 px-3.5 py-2.5 text-left transition-colors hover:border-amber-400/50 hover:bg-amber-50/40 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:bg-amber-950/20"
             >
-              <p className="font-mono text-sm font-bold tabular-nums text-[#0E4E7B] dark:text-sky-300">
-                {pendingCount}
-              </p>
-              <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Pending</p>
+              <div>
+                <p className="font-display text-xs font-bold text-slate-900 dark:text-slate-100">
+                  Pending
+                </p>
+                <p className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                  {pendingCount} {pendingCount === 1 ? 'task' : 'tasks'}
+                </p>
+              </div>
+              <MiniProgressRing
+                pct={pendingSharePct}
+                strokeColor="#E08E26"
+                label="Pending tasks share"
+              />
             </button>
+
             <button
               type="button"
               onClick={() =>
                 onOpenTasksWithStatus(skipped >= clientDeferred ? 'skipped' : 'client_deferred')
               }
-              className="rounded-lg py-1 transition-colors hover:bg-white dark:hover:bg-slate-800"
+              className="flex w-full items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/60 px-3.5 py-2.5 text-left transition-colors hover:border-emerald-400/50 hover:bg-emerald-50/40 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:bg-emerald-950/20"
             >
-              <p className="font-mono text-sm font-bold tabular-nums text-amber-600 dark:text-amber-400">
-                {adjustedCount}
-              </p>
-              <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Adjusted</p>
+              <div>
+                <p className="font-display text-xs font-bold text-slate-900 dark:text-slate-100">
+                  Adjusted
+                </p>
+                <p className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                  {adjustedCount} {adjustedCount === 1 ? 'task' : 'tasks'}
+                </p>
+              </div>
+              <MiniProgressRing
+                pct={adjustedSharePct}
+                strokeColor="#16A34A"
+                label="Adjusted tasks share"
+              />
             </button>
           </div>
         </section>
       </div>
 
-      {/* Row 3: Compact Ongoing Goals (7 cols) + Follow-Ups (5 cols) */}
+      {/* Row 3: Taskz-inspired Bold Capsule Goals Progress Bars (7 cols) + Follow-Ups (5 cols) */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <section className="rounded-xl border border-slate-200/80 bg-white/80 p-4 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900/50">
+        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900/60">
           <div className="flex items-center justify-between gap-2">
             <h2 className="inline-flex items-center gap-1.5 font-display text-sm font-bold text-slate-900 dark:text-slate-100">
               <Target className="h-4 w-4 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
@@ -716,11 +876,11 @@ export function DashboardOverview({
 
           {ongoingGoals.length === 0 ? (
             <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-              No active goals yet. Create one in Goals to track its deadline here.
+              No active goals yet. Create a custom-duration goal to see live capsule progress bars here.
             </p>
           ) : (
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {ongoingGoals.map((goal) => {
+            <div className="mt-3.5 space-y-2.5">
+              {ongoingGoals.map((goal, idx) => {
                 const startKey = goal.startDate ?? goal.weekStart;
                 const endKey = goal.endDate ?? shiftDateKey(goal.weekStart, 6);
                 const pct =
@@ -728,50 +888,37 @@ export function DashboardOverview({
                     ? Math.min(100, Math.round((goal.currentCount / goal.targetCount) * 100))
                     : 0;
                 const remaining = getRemainingLabel(goal);
+                const palette = GOAL_BAR_STYLES[idx % GOAL_BAR_STYLES.length];
                 return (
                   <button
                     key={goal.id}
                     type="button"
                     onClick={onOpenGoalsTab}
-                    className="flex flex-col justify-between rounded-lg border border-slate-200/80 bg-slate-50/70 p-3 text-left transition-colors hover:border-[#0E4E7B]/50 hover:bg-white dark:border-slate-800 dark:bg-slate-950/60"
+                    className={`relative flex h-12 w-full items-center justify-between overflow-hidden rounded-full px-4 text-left transition-transform hover:scale-[1.005] ${palette.track}`}
                   >
-                    <div>
-                      <div className="flex items-center justify-between gap-1 font-mono text-[10px] text-slate-500 dark:text-slate-400">
-                        <span className="truncate">{formatDateRangeLabel(startKey, endKey)}</span>
-                        <span
-                          className={`shrink-0 font-semibold ${
-                            remaining.isUrgent
-                              ? 'text-amber-600 dark:text-amber-400'
-                              : 'text-[#0E4E7B] dark:text-sky-400'
-                          }`}
-                        >
-                          {remaining.label}
-                        </span>
-                      </div>
-                      <h3
-                        className={`mt-1 line-clamp-1 text-xs font-bold text-[#0E4E7B] dark:text-sky-300 ${
+                    <motion.div
+                      initial={false}
+                      animate={{ width: `${Math.max(pct > 0 ? 10 : 0, pct)}%` }}
+                      transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+                      className={`absolute inset-y-0 left-0 rounded-full opacity-25 ${palette.fill}`}
+                    />
+                    <div className="relative z-10 min-w-0 pr-3">
+                      <p
+                        className={`truncate font-display text-xs font-bold text-slate-900 dark:text-white ${
                           privacyBlur ? 'blur-[4px] select-none' : ''
                         }`}
                       >
                         {goal.title}
-                      </h3>
+                      </p>
+                      <p className="font-mono text-[10px] text-slate-600 dark:text-slate-300">
+                        {formatDateRangeLabel(startKey, endKey)} · {remaining.label} · {goal.currentCount}/{goal.targetCount}
+                      </p>
                     </div>
-                    <div className="mt-2.5">
-                      <div className="flex items-center justify-between text-[10px]">
-                        <span className="text-slate-500 dark:text-slate-400">
-                          {goal.currentCount}/{goal.targetCount}
-                        </span>
-                        <span className="font-mono font-semibold text-slate-800 dark:text-slate-100">
-                          {pct}%
-                        </span>
-                      </div>
-                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
-                        <div
-                          className="h-full rounded-full bg-[#0E4E7B] dark:bg-sky-400"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
+                    <span
+                      className={`relative z-10 shrink-0 font-mono text-xs font-bold tabular-nums ${palette.text}`}
+                    >
+                      {pct}%
+                    </span>
                   </button>
                 );
               })}
@@ -779,7 +926,7 @@ export function DashboardOverview({
           )}
         </section>
 
-        <section className="rounded-xl border border-slate-200/80 bg-white/80 p-4 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900/50">
+        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900/60">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
               Follow-Ups
@@ -798,12 +945,15 @@ export function DashboardOverview({
               All clear for {selectedLabel} — no skipped, adjusted, or urgent pending tasks.
             </p>
           ) : (
-            <ul className="mt-2.5 divide-y divide-slate-100 dark:divide-slate-800">
+            <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
               {attentionTasks.map((item) => (
-                <li key={item.id} className="flex items-start justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                <li
+                  key={item.id}
+                  className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                >
                   <div className="min-w-0">
                     <p
-                      className={`truncate text-xs font-semibold text-slate-900 dark:text-slate-100 ${
+                      className={`truncate font-display text-xs font-bold text-slate-900 dark:text-slate-100 ${
                         privacyBlur ? 'blur-[4px] select-none' : ''
                       }`}
                     >
@@ -818,7 +968,7 @@ export function DashboardOverview({
                     </p>
                   </div>
                   <span
-                    className={`shrink-0 text-[10px] font-semibold uppercase tracking-wide ${
+                    className={`shrink-0 text-[11px] font-semibold ${
                       item.status === 'skipped'
                         ? 'text-amber-700 dark:text-amber-400'
                         : item.status === 'client_deferred'
