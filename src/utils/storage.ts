@@ -256,7 +256,23 @@ export function getPastDayBaseTasks(
 
   const existingEntry = state.historyByDate[dateKey];
   if (existingEntry) {
-    return existingEntry.tasks;
+    const dayOverrides = state.recurringOverridesByDate[dateKey];
+    if (!dayOverrides) {
+      return existingEntry.tasks;
+    }
+    return existingEntry.tasks
+      .filter((t) => !(t.type === 'recurring' && dayOverrides[t.id]?.hiddenForDay))
+      .map((t) => {
+        if (t.type !== 'recurring') return t;
+        const ov = dayOverrides[t.id];
+        if (!ov) return t;
+        return {
+          ...t,
+          title: ov.title ?? t.title,
+          priority: ov.priority ?? t.priority,
+          category: ov.category ?? t.category,
+        };
+      });
   }
 
   const recurringForDate: DailyHistoryTaskSnapshot[] = state.recurringTasks

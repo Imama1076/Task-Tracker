@@ -468,6 +468,7 @@ export default function App() {
 
   const targetChecklistDate = dashboardDateKey;
   const isChecklistPastDay = targetChecklistDate < todayKey;
+  const isChecklistFutureDay = targetChecklistDate > todayKey;
 
   const lastRecordedPastDate = useMemo(() => {
     return Object.keys(state.historyByDate)
@@ -501,10 +502,70 @@ export default function App() {
     }));
   }, [dashboardDateKey, todayKey, state]);
 
+  const dashboardFutureTasks: UnifiedTaskView[] = useMemo(() => {
+    if (dashboardDateKey <= todayKey) return [];
+    const oneOffs: UnifiedTaskView[] = state.oneOffTasks
+      .filter((t) => !t.archived && t.scheduledDate === dashboardDateKey)
+      .map((t) => ({
+        id: t.id,
+        title: t.title,
+        type: 'one-off',
+        category: t.category,
+        priority: t.priority,
+        status: t.status,
+        timeSpentSeconds: 0,
+        targetMinutes: t.targetMinutes,
+        scheduledDate: t.scheduledDate,
+        createdAt: t.createdAt,
+        comments: t.comments,
+      }));
+
+    const fullOverride = state.fullDayOverridesByDate?.[dashboardDateKey];
+    if (fullOverride && !fullOverride.includeDailyTasks) {
+      if (fullOverride.mode === 'text') return [];
+      return oneOffs.filter((t) =>
+        fullOverride.taskId
+          ? t.id === fullOverride.taskId
+          : t.scheduledDate === dashboardDateKey && t.title === fullOverride.content
+      );
+    }
+
+    const recurring: UnifiedTaskView[] = state.recurringTasks
+      .map((t) => getEffectiveRecurringTask(t, dashboardDateKey, state.recurringOverridesByDate))
+      .filter((t) => !t.hiddenForDay)
+      .map((t) => ({
+        id: t.id,
+        title: t.title,
+        type: 'recurring',
+        category: t.category,
+        priority: t.priority,
+        status: 'active',
+        timeSpentSeconds: 0,
+        targetMinutes: t.targetMinutes,
+        createdAt: t.createdAt,
+        hasTodayOverride: t.hasTodayOverride,
+      }));
+
+    return [...recurring, ...oneOffs];
+  }, [
+    dashboardDateKey,
+    todayKey,
+    state.recurringTasks,
+    state.oneOffTasks,
+    state.recurringOverridesByDate,
+    state.fullDayOverridesByDate,
+  ]);
+
   const dashboardTasks =
-    dashboardDateKey < todayKey ? dashboardPastTasks : unifiedTasks;
-  const dashboardFocusSeconds =
     dashboardDateKey < todayKey
+      ? dashboardPastTasks
+      : dashboardDateKey > todayKey
+      ? dashboardFutureTasks
+      : unifiedTasks;
+  const dashboardFocusSeconds =
+    dashboardDateKey > todayKey
+      ? 0
+      : dashboardDateKey < todayKey
       ? Math.max(
           dashboardPastTasks.reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0),
           state.historyByDate[dashboardDateKey]?.focusSeconds ??
@@ -513,7 +574,11 @@ export default function App() {
         )
       : todayFocusSeconds;
 
-  const checklistSourceTasks = isChecklistPastDay ? dashboardPastTasks : unifiedTasks;
+  const checklistSourceTasks = isChecklistPastDay
+    ? dashboardPastTasks
+    : isChecklistFutureDay
+    ? dashboardFutureTasks
+    : unifiedTasks;
 
   const activeTimerDateKey = state.activeTaskTimer?.dateKey ?? todayKey;
   const isPastDayTimerRunning = Boolean(state.activeTaskTimer && activeTimerDateKey < todayKey);
@@ -1684,7 +1749,7 @@ export default function App() {
       type: quickType,
       priority: quickPriority,
       category: quickCategory,
-      scheduledDate: todayKey,
+      scheduledDate: isChecklistFutureDay ? targetChecklistDate : todayKey,
     });
     setQuickTitle('');
   };
@@ -2022,16 +2087,73 @@ export default function App() {
             dateKey,
           };
         }
+
+        const nextRecurringOverrides = {
+          ...prev.recurringOverridesByDate,
+          [dateKey]: dayMap,
+        };
+
+        const nextHistory = { ...prev.historyByDate };
+        if (dateKey < prev.lastActiveDate && prev.historyByDate[dateKey]) {
+          const existingEntry = prev.historyByDate[dateKey];
+          const taskOverride = dayMap[taskId];
+          let nextTasks = existingEntry.tasks;
+
+          if (taskOverride?.hiddenForDay) {
+            nextTasks = nextTasks.filter((t) => !(t.type === 'recurring' && t.id === taskId));
+          } else {
+            const existsInHistory = nextTasks.some((t) => t.type === 'recurring' && t.id === taskId);
+            const baseTask = prev.recurringTasks.find((t) => t.id === taskId);
+            if (existsInHistory && baseTask) {
+              const eff = getEffectiveRecurringTask(baseTask, dateKey, nextRecurringOverrides);
+              nextTasks = nextTasks.map((t) =>
+                t.type === 'recurring' && t.id === taskId
+                  ? { ...t, title: eff.title, priority: eff.priority, category: eff.category }
+                  : t
+              );
+            } else if (!existsInHistory && baseTask) {
+              const eff = getEffectiveRecurringTask(baseTask, dateKey, nextRecurringOverrides);
+              nextTasks = [
+                ...nextTasks,
+                {
+                  id: eff.id,
+                  title: eff.title,
+                  type: 'recurring' as const,
+                  category: eff.category,
+                  priority: eff.priority,
+                  status: 'active' as const,
+                  timeSpentSeconds: 0,
+                  targetMinutes: eff.targetMinutes,
+                },
+              ];
+            }
+          }
+
+          nextHistory[dateKey] = recomputeDailyHistoryEntry(
+            dateKey,
+            nextTasks,
+            prev.focusSecondsByDate[dateKey] ?? existingEntry.focusSeconds ?? 0
+          );
+        }
+
         return {
           ...prev,
-          recurringOverridesByDate: {
-            ...prev.recurringOverridesByDate,
-            [dateKey]: dayMap,
-          },
+          recurringOverridesByDate: nextRecurringOverrides,
+          historyByDate: nextHistory,
         };
       });
+
+      if (override === null) {
+        showToast(`Routine reverted to default for ${dateKey}.`);
+      } else if (override.hiddenForDay === true) {
+        showToast(`Hidden from Daily Tasks on ${dateKey}.`);
+      } else if (override.hiddenForDay === false) {
+        showToast(`Restored for ${dateKey}.`);
+      } else {
+        showToast(`Routine override saved for ${dateKey}.`);
+      }
     },
-    [updateStateWithSnapshot]
+    [updateStateWithSnapshot, showToast]
   );
 
   const handleSaveFullDayOverride = useCallback(
@@ -3152,8 +3274,16 @@ export default function App() {
         : checklistSourceTasks.length > 0 && dayDeferredCount === checklistSourceTasks.length
         ? 100
         : 0;
-    const dayTotalTimeSeconds = isChecklistPastDay ? dashboardFocusSeconds : todayFocusSeconds;
+    const dayTotalTimeSeconds = isChecklistFutureDay
+      ? 0
+      : isChecklistPastDay
+      ? dashboardFocusSeconds
+      : todayFocusSeconds;
+    const tomorrowKey = shiftDateKey(todayKey, 1);
     const activeFullOverride = state.fullDayOverridesByDate?.[targetChecklistDate];
+    const hiddenRecurringForDayCount = Object.values(
+      state.recurringOverridesByDate[targetChecklistDate] ?? {}
+    ).filter((ov) => ov.hiddenForDay).length;
 
     return (
       <div className="space-y-6">
@@ -3224,7 +3354,7 @@ export default function App() {
                   type="button"
                   onClick={() => setDashboardDateKey(todayKey)}
                   className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                    !isChecklistPastDay
+                    targetChecklistDate === todayKey
                       ? 'bg-amber-400 font-semibold text-[#06080D] shadow-xs'
                       : 'text-sky-100 hover:bg-white/15 hover:text-white'
                   }`}
@@ -3234,14 +3364,22 @@ export default function App() {
 
                 <button
                   type="button"
-                  onClick={() => {
-                    const next = shiftDateKey(targetChecklistDate, 1);
-                    if (next <= todayKey) setDashboardDateKey(next);
-                  }}
-                  disabled={!isChecklistPastDay}
+                  onClick={() => setDashboardDateKey(tomorrowKey)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                    targetChecklistDate === tomorrowKey
+                      ? 'bg-white text-[#06080D] shadow-xs'
+                      : 'text-sky-100 hover:bg-white/15 hover:text-white'
+                  }`}
+                >
+                  Tomorrow
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setDashboardDateKey(shiftDateKey(targetChecklistDate, 1))}
                   title="Go to next day"
                   aria-label="Next day"
-                  className="rounded-md p-1.5 text-sky-100 transition-colors hover:bg-white/15 hover:text-white disabled:opacity-35 disabled:hover:bg-transparent"
+                  className="rounded-md p-1.5 text-sky-100 transition-colors hover:bg-white/15 hover:text-white"
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
                 </button>
@@ -3251,10 +3389,9 @@ export default function App() {
                 <Calendar className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
                 <input
                   type="date"
-                  max={todayKey}
                   value={targetChecklistDate}
                   onChange={(e) => {
-                    if (e.target.value && e.target.value <= todayKey) {
+                    if (e.target.value) {
                       setDashboardDateKey(e.target.value);
                     }
                   }}
@@ -3274,7 +3411,7 @@ export default function App() {
                 </button>
               )}
 
-              {isChecklistPastDay && (
+              {(isChecklistPastDay || isChecklistFutureDay) && (
                 <button
                   type="button"
                   onClick={() => setDashboardDateKey(todayKey)}
@@ -3378,6 +3515,28 @@ export default function App() {
             </motion.div>
           )}
         </AnimatePresence>
+
+        {/* Future Schedule Preview Banner */}
+        {isChecklistFutureDay && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100">
+            <div className="flex items-center gap-2">
+              <Calendar className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              <span>
+                Scheduled preview for <strong>{targetChecklistDate}</strong> — timers and completion unlock on that day.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setOverrideInitialDate(targetChecklistDate);
+                setActiveTab('schedule');
+              }}
+              className="rounded-lg border border-amber-300 bg-white px-3 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-50 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200"
+            >
+              Edit Day Overrides
+            </button>
+          </div>
+        )}
 
         {/* Active Full-Day Override Banner */}
         {activeFullOverride && (
@@ -3694,15 +3853,23 @@ export default function App() {
         <div className="rounded-xl border border-dashed border-slate-300 bg-white/70 px-6 py-8 dark:border-slate-800 dark:bg-slate-900/50">
           <p className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
             {checklistSourceTasks.length === 0
-              ? isChecklistPastDay
+              ? hiddenRecurringForDayCount > 0
+                ? `All daily tasks are hidden for ${targetChecklistDate}`
+                : isChecklistPastDay
                 ? `No activities recorded for ${targetChecklistDate}`
+                : isChecklistFutureDay
+                ? `No tasks scheduled for ${targetChecklistDate}`
                 : 'No tasks added yet'
               : 'No tasks match your active filters'}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {checklistSourceTasks.length === 0
-              ? isChecklistPastDay
+              ? hiddenRecurringForDayCount > 0
+                ? 'Your recurring routines are paused via Day Overrides for this date.'
+                : isChecklistPastDay
                 ? 'Add an activity above or load your daily routine templates to backfill this day.'
+                : isChecklistFutureDay
+                ? 'Schedule a task above or configure Day Overrides for this date.'
                 : 'Add your own recurring routines, one-time tasks, or client work above.'
               : 'Clear search or switch filters to see your tasks.'}
           </p>
@@ -3718,6 +3885,17 @@ export default function App() {
               className="mt-4 rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               Clear Filters
+            </button>
+          ) : hiddenRecurringForDayCount > 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                setOverrideInitialDate(targetChecklistDate);
+                setActiveTab('schedule');
+              }}
+              className="mt-4 rounded-lg bg-[#0E4E7B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#135D90]"
+            >
+              Manage Day Overrides
             </button>
           ) : isChecklistPastDay ? (
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
@@ -3742,6 +3920,17 @@ export default function App() {
                 </button>
               )}
             </div>
+          ) : isChecklistFutureDay ? (
+            <button
+              type="button"
+              onClick={() => {
+                setOverrideInitialDate(targetChecklistDate);
+                setActiveTab('schedule');
+              }}
+              className="mt-4 rounded-lg bg-[#0E4E7B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#135D90]"
+            >
+              Open Day Overrides
+            </button>
           ) : (
             <button
               type="button"
@@ -3751,6 +3940,38 @@ export default function App() {
               Create First Task
             </button>
           )}
+        </div>
+      ) : isChecklistFutureDay ? (
+        <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900/60">
+          {filteredTasks.map((task) => (
+            <div key={task.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+              <div className="min-w-0">
+                <p
+                  className={`text-sm font-medium text-slate-900 dark:text-slate-100 ${
+                    state.settings.privacyBlur ? 'blur-[5px] select-none' : ''
+                  }`}
+                >
+                  {task.title}
+                </p>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  {task.type === 'recurring' ? 'Daily routine' : 'Scheduled task'} ·{' '}
+                  {task.category === 'client' ? 'Client Work · ' : ''}
+                  {task.priority.charAt(0).toUpperCase() + task.priority.slice(1)} priority
+                  {task.hasTodayOverride ? ' · Custom override' : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setOverrideInitialDate(targetChecklistDate);
+                  setActiveTab('schedule');
+                }}
+                className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                Adjust
+              </button>
+            </div>
+          ))}
         </div>
       ) : taskViewMode === 'board' ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -4314,6 +4535,10 @@ export default function App() {
                   privacyBlur={state.settings.privacyBlur}
                   onSaveFullDayOverride={handleSaveFullDayOverride}
                   onClearFullDayOverride={handleClearFullDayOverride}
+                  onOpenDateInTasks={(dateKey) => {
+                    setDashboardDateKey(dateKey);
+                    setActiveTab('tasks');
+                  }}
                   onAddScheduledOneOff={(payload) =>
                     handleAddTask({ ...payload, type: 'one-off' })
                   }

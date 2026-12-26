@@ -263,22 +263,44 @@ export function CalendarView({
     }
 
     const entry = historyByDate[dateKey];
-    const items = (entry?.tasks ?? []).map((t) => ({
-      id: t.id,
-      title: t.title,
-      status: t.status,
-      timeSpentSeconds: t.timeSpentSeconds ?? 0,
-      priority: t.priority,
-      category: t.category,
-      note: t.justification || t.alternativeText,
-    }));
+    const dayOverrides = overridesByDate[dateKey];
+    const items = (entry?.tasks ?? [])
+      .filter((t) => !(t.type === 'recurring' && dayOverrides?.[t.id]?.hiddenForDay))
+      .map((t) => {
+        const ov = t.type === 'recurring' ? dayOverrides?.[t.id] : undefined;
+        return {
+          id: t.id,
+          title: ov?.title ?? t.title,
+          status: t.status,
+          timeSpentSeconds: t.timeSpentSeconds ?? 0,
+          priority: ov?.priority ?? t.priority,
+          category: ov?.category ?? t.category,
+          note: t.justification || t.alternativeText,
+        };
+      });
     const taskSecs = items.reduce((s, t) => s + t.timeSpentSeconds, 0);
+    const hasDayOverride = Boolean(dayOverrides && Object.keys(dayOverrides).length > 0);
+    const doneFromItems = items.filter(
+      (t) => t.status === 'completed' || t.status === 'alternative'
+    ).length;
+    const deferredFromItems = items.filter((t) => t.status === 'client_deferred').length;
+    const denom = Math.max(0, items.length - deferredFromItems);
+    const rateFromItems =
+      denom > 0
+        ? Math.round((doneFromItems / denom) * 100)
+        : items.length > 0 && deferredFromItems === items.length
+        ? 100
+        : 0;
 
     return {
       dateKey,
-      totalTasks: entry?.totalCount ?? items.length,
-      doneCount: entry ? entry.completedCount + entry.alternativeCount : 0,
-      rate: entry?.completionRate ?? 0,
+      totalTasks: hasDayOverride ? items.length : entry?.totalCount ?? items.length,
+      doneCount: hasDayOverride
+        ? doneFromItems
+        : entry
+        ? entry.completedCount + entry.alternativeCount
+        : 0,
+      rate: hasDayOverride ? rateFromItems : entry?.completionRate ?? 0,
       focusSeconds: Math.max(entry?.focusSeconds ?? 0, taskSecs),
       scheduledOneOffCount: oneOffTasks.filter((t) => !t.archived && t.scheduledDate === dateKey)
         .length,

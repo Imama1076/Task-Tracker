@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import {
+  ArrowRight,
   Briefcase,
   CalendarDays,
   CheckSquare,
@@ -59,6 +60,7 @@ interface DayOverridesViewProps {
   onEditOneOffComment: (taskId: string, commentId: string, text: string) => void;
   onDeleteOneOffComment: (taskId: string, commentId: string) => void;
   onDeleteDay: (dateKey: string) => void;
+  onOpenDateInTasks: (dateKey: string) => void;
 }
 
 export function DayOverridesView({
@@ -78,6 +80,7 @@ export function DayOverridesView({
   onEditOneOffComment,
   onDeleteOneOffComment,
   onDeleteDay,
+  onOpenDateInTasks,
 }: DayOverridesViewProps) {
   const [selectedDate, setSelectedDate] = useState<string>(initialDate ?? todayKey);
   const [newTitle, setNewTitle] = useState('');
@@ -132,6 +135,15 @@ export function DayOverridesView({
   const dateOneOffs = oneOffTasks.filter(
     (t) => !t.archived && t.scheduledDate === selectedDate
   );
+
+  const fullOverrideHidesRegular = Boolean(
+    activeFullOverride && !activeFullOverride.includeDailyTasks
+  );
+  const hiddenRecurringCount = recurringTasks.filter(
+    (t) => getEffectiveRecurringTask(t, selectedDate, overridesByDate).hiddenForDay
+  ).length;
+  const allRecurringHiddenForDate =
+    recurringTasks.length > 0 && hiddenRecurringCount === recurringTasks.length;
 
   const handleAddForDate = (e: FormEvent) => {
     e.preventDefault();
@@ -205,6 +217,14 @@ export function DayOverridesView({
             />
             <button
               type="button"
+              onClick={() => onOpenDateInTasks(selectedDate)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-[#0E4E7B] shadow-xs transition-colors hover:bg-sky-50"
+            >
+              <span>View in Tasks</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
               onClick={() => setConfirmDeleteOpen(true)}
               title={`Remove all tasks, overrides, and logs for ${selectedDate}`}
               className="inline-flex items-center gap-1 rounded-lg border border-red-300/40 bg-red-500/20 px-3 py-1.5 text-xs font-medium text-red-100 transition-colors hover:bg-red-500/35"
@@ -239,14 +259,24 @@ export function DayOverridesView({
           </div>
 
           {activeFullOverride && (
-            <button
-              type="button"
-              onClick={() => onClearFullDayOverride(selectedDate)}
-              className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Clear Override</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onOpenDateInTasks(selectedDate)}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#0E4E7B]/30 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-[#0E4E7B] transition-colors hover:bg-sky-100 dark:border-sky-700/60 dark:bg-sky-950/40 dark:text-sky-300"
+              >
+                <span>Open {selectedDate}</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onClearFullDayOverride(selectedDate)}
+                className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Clear Override</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -401,19 +431,39 @@ export function DayOverridesView({
             </div>
           </form>
 
+          {fullOverrideHidesRegular && (
+            <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+              {activeFullOverride?.mode === 'task'
+                ? 'Only the active Full-Day Override task will show on this date.'
+                : 'No tasks will show on this date — only your Full-Day Override text note.'}
+            </div>
+          )}
+
           <div className="mt-5 divide-y divide-slate-100 dark:divide-slate-800">
             {dateOneOffs.length === 0 ? (
               <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
                 No date-specific tasks scheduled for {selectedDate}.
               </p>
             ) : (
-              dateOneOffs.map((t) => (
+              dateOneOffs.map((t) => {
+                const isActiveOverrideTask =
+                  activeFullOverride?.mode === 'task' &&
+                  (activeFullOverride.taskId
+                    ? t.id === activeFullOverride.taskId
+                    : t.title === activeFullOverride.content);
+                const hiddenByFullOverride = fullOverrideHidesRegular && !isActiveOverrideTask;
+
+                return (
                 <div key={t.id} className="py-3">
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p
-                        className={`text-sm font-medium text-slate-900 dark:text-slate-100 transition-[filter] duration-150 ${
+                        className={`text-sm font-medium transition-[filter] duration-150 ${
                           privacyBlur ? 'blur-[5px] select-none' : ''
+                        } ${
+                          hiddenByFullOverride
+                            ? 'line-through text-slate-400 dark:text-slate-500'
+                            : 'text-slate-900 dark:text-slate-100'
                         }`}
                       >
                         {t.title}
@@ -427,6 +477,16 @@ export function DayOverridesView({
                         )}
                         {t.priority.charAt(0).toUpperCase() + t.priority.slice(1)} priority · Status:{' '}
                         {t.status}
+                        {isActiveOverrideTask && (
+                          <span className="ml-1.5 font-medium text-[#0E4E7B] dark:text-sky-400">
+                            · Active Day Override
+                          </span>
+                        )}
+                        {hiddenByFullOverride && (
+                          <span className="ml-1.5 font-medium text-slate-400 dark:text-slate-500">
+                            · Hidden by Full-Day Override
+                          </span>
+                        )}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
@@ -466,22 +526,66 @@ export function DayOverridesView({
                     onDeleteComment={(commentId) => onDeleteOneOffComment(t.id, commentId)}
                   />
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         </section>
 
         {/* Right: Recurring Daily Routine Overrides for Selected Date */}
         <section className="border-t border-slate-200/80 pt-6 lg:col-span-6 lg:border-t-0 lg:border-l lg:pl-8 lg:pt-0 dark:border-slate-800">
-          <div className="flex items-center gap-2 border-b border-slate-200/80 pb-3 dark:border-slate-800">
-            <Repeat className="h-4 w-4 text-[#0E4E7B]" aria-hidden="true" />
-            <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
-              Recurring Routine Overrides ({selectedDate})
-            </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3 dark:border-slate-800">
+            <div className="flex items-center gap-2">
+              <Repeat className="h-4 w-4 text-[#0E4E7B]" aria-hidden="true" />
+              <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+                Recurring Routine Overrides ({selectedDate})
+              </h3>
+            </div>
+            {recurringTasks.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                {!allRecurringHiddenForDate ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      recurringTasks.forEach((task) => {
+                        onSetRecurringDayOverride(selectedDate, task.id, { hiddenForDay: true });
+                      });
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    <EyeOff className="h-3 w-3" aria-hidden="true" />
+                    <span>Hide All</span>
+                  </button>
+                ) : null}
+                {hiddenRecurringCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      recurringTasks.forEach((task) => {
+                        const eff = getEffectiveRecurringTask(task, selectedDate, overridesByDate);
+                        if (eff.hiddenForDay) {
+                          onSetRecurringDayOverride(selectedDate, task.id, { hiddenForDay: false });
+                        }
+                      });
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-1 text-[11px] font-medium text-[#0E4E7B] hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-300"
+                  >
+                    <Eye className="h-3 w-3" aria-hidden="true" />
+                    <span>Restore All</span>
+                  </button>
+                ) : null}
+              </div>
+            )}
           </div>
 
+          {fullOverrideHidesRegular && (
+            <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+              All regular routines below are currently hidden on {selectedDate} because Full-Day Override is set to &ldquo;Only This Override&rdquo;.
+            </div>
+          )}
+
           <p className="mt-2.5 text-xs text-slate-500 dark:text-slate-400">
-            Adjust or pause any daily routine strictly for {selectedDate}. Tomorrow automatically reverts to your base template.
+            Adjust or pause any daily routine strictly for {selectedDate}. Other days automatically keep your base template.
           </p>
 
           <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
@@ -555,7 +659,7 @@ export function DayOverridesView({
                             className={`text-sm font-medium transition-[filter] duration-150 ${
                               privacyBlur ? 'blur-[5px] select-none' : ''
                             } ${
-                              effective.hiddenForDay
+                              effective.hiddenForDay || fullOverrideHidesRegular
                                 ? 'line-through text-slate-400 dark:text-slate-500'
                                 : 'text-slate-900 dark:text-slate-100'
                             }`}
@@ -566,11 +670,19 @@ export function DayOverridesView({
                             {effective.priority.charAt(0).toUpperCase() +
                               effective.priority.slice(1)}{' '}
                             priority
-                            {effective.hasTodayOverride && (
-                              <span className="ml-1.5 font-medium text-[#0E4E7B] dark:text-sky-400">
-                                · {effective.hiddenForDay ? 'Paused on this date' : 'Custom override active'}
+                            {effective.hiddenForDay ? (
+                              <span className="ml-1.5 font-medium text-amber-600 dark:text-amber-400">
+                                · Hidden on {selectedDate}
                               </span>
-                            )}
+                            ) : fullOverrideHidesRegular ? (
+                              <span className="ml-1.5 font-medium text-slate-400 dark:text-slate-500">
+                                · Hidden by Full-Day Override
+                              </span>
+                            ) : effective.hasTodayOverride ? (
+                              <span className="ml-1.5 font-medium text-[#0E4E7B] dark:text-sky-400">
+                                · Custom override active
+                              </span>
+                            ) : null}
                           </p>
                         </div>
 
