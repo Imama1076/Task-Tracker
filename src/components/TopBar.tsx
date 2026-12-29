@@ -52,6 +52,7 @@ interface TopBarProps {
   onSetFocusTime: (totalSeconds: number) => void;
   onToggleTheme: () => void;
   onOpenMobileMenu: () => void;
+  onSelectTab?: (tab: WorkspaceTab) => void;
 }
 
 const TAB_TITLES: Record<WorkspaceTab, string> = {
@@ -59,11 +60,21 @@ const TAB_TITLES: Record<WorkspaceTab, string> = {
   tasks: 'Daily Tasks',
   calendar: 'Calendar',
   weekly: 'Goals',
-  schedule: 'Day Overrides & Schedule',
-  history: 'Work History & Reports',
-  notes: 'Daily Notes',
-  backup: 'Backup & Settings',
+  schedule: 'Day Overrides',
+  history: 'Reports',
+  notes: 'Notes',
+  backup: 'Settings',
 };
+
+const HEADER_TABS: { id: WorkspaceTab; label: string }[] = [
+  { id: 'dashboard', label: 'Summary' },
+  { id: 'tasks', label: 'Daily Tasks' },
+  { id: 'calendar', label: 'Calendar' },
+  { id: 'weekly', label: 'Goals' },
+  { id: 'schedule', label: 'Overrides' },
+  { id: 'history', label: 'Reports' },
+  { id: 'notes', label: 'Notes' },
+];
 
 function formatCountdownShort(totalSeconds: number): string {
   const clamped = Math.max(0, totalSeconds);
@@ -99,6 +110,7 @@ export function TopBar({
   onSetFocusTime,
   onToggleTheme,
   onOpenMobileMenu,
+  onSelectTab,
 }: TopBarProps) {
   const [popoverMode, setPopoverMode] = useState<'none' | 'time' | 'break'>('none');
   const [hoursInput, setHoursInput] = useState('');
@@ -150,31 +162,33 @@ export function TopBar({
   const secondsUntilBreak = Math.max(0, workIntervalSeconds - cycleFocusSeconds);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-950/95">
-      <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
-        {/* Left Zone: Mobile Trigger + View Title + Local Date */}
+    <header className="sticky top-0 z-30 border-b border-[#DFE1E6] bg-white/95 backdrop-blur-sm dark:border-[#2C333A] dark:bg-[#1D2125]/95">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-3 pb-2 sm:px-6">
+        {/* Left Zone: Mobile Trigger + Jira Breadcrumb & Title */}
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={onOpenMobileMenu}
             aria-label="Open navigation menu"
-            className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 lg:hidden dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="rounded-[4px] border border-[#DFE1E6] p-1.5 text-[#44546F] hover:bg-[#F1F2F4] lg:hidden dark:border-[#38414A] dark:text-[#9FADBC] dark:hover:bg-[#22272B]"
           >
             <Menu className="h-4 w-4" />
           </button>
 
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 min-w-0">
-            <h1 className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[11px] text-[#626F86] dark:text-[#8C9BAB]">
+              <span>Workspace</span>
+              <span aria-hidden="true">/</span>
+              <span className="truncate">{formatFullDate(todayKey)}</span>
+            </div>
+            <h1 className="font-display text-[18px] font-semibold leading-tight tracking-tight text-[#172B4D] dark:text-[#DEE4EA] whitespace-nowrap">
               {TAB_TITLES[activeTab]}
             </h1>
-            <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
-              {formatFullDate(todayKey)}
-            </span>
           </div>
         </div>
 
         {/* Right Zone: Live Animated Timer + Privacy + Theme */}
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           <div ref={editorRef} className="relative">
             <div
               className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 transition-colors ${
@@ -577,15 +591,15 @@ export function TopBar({
             )}
           </div>
 
-          <button
+            <button
             type="button"
             onClick={onTogglePrivacyBlur}
             title={privacyBlur ? 'Show task titles & notes' : 'Blur sensitive tasks & notes'}
             aria-label={privacyBlur ? 'Disable screen privacy blur' : 'Enable screen privacy blur'}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               privacyBlur
-                ? 'border-[#0E4E7B] bg-sky-50 text-[#0E4E7B] dark:bg-sky-950/50 dark:text-sky-300'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+                ? 'border-[#0C66E4] bg-[#E9F2FF] text-[#0C66E4] dark:border-[#579DFF] dark:bg-[#1C2B41] dark:text-[#579DFF]'
+                : 'border-[#DFE1E6] bg-white text-[#44546F] hover:bg-[#F1F2F4] hover:text-[#172B4D] dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#9FADBC] dark:hover:bg-[#2C333A] dark:hover:text-[#DEE4EA]'
             }`}
           >
             {privacyBlur ? (
@@ -602,7 +616,7 @@ export function TopBar({
               onClick={onLockWorkspace}
               title="Lock workspace with passcode"
               aria-label="Lock workspace"
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 rounded-[4px] border border-[#DFE1E6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#44546F] transition-colors hover:bg-[#F1F2F4] hover:text-[#172B4D] dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#9FADBC] dark:hover:bg-[#2C333A] dark:hover:text-[#DEE4EA] whitespace-nowrap shrink-0"
             >
               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden md:inline">Lock</span>
@@ -613,7 +627,7 @@ export function TopBar({
             type="button"
             onClick={onToggleTheme}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#DFE1E6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#44546F] transition-colors hover:bg-[#F1F2F4] hover:text-[#172B4D] dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#9FADBC] dark:hover:bg-[#2C333A] dark:hover:text-[#DEE4EA] whitespace-nowrap shrink-0"
           >
             {theme === 'dark' ? (
               <>
@@ -622,13 +636,46 @@ export function TopBar({
               </>
             ) : (
               <>
-                <Moon className="h-3.5 w-3.5 text-slate-600" aria-hidden="true" />
+                <Moon className="h-3.5 w-3.5 text-[#44546F]" aria-hidden="true" />
                 <span className="hidden sm:inline">Dark</span>
               </>
             )}
           </button>
         </div>
       </div>
+
+      {/* Jira-style Horizontal Underlined View Tabs */}
+      {onSelectTab && (
+        <nav
+          aria-label="Workspace tabs"
+          className="flex items-center gap-1 overflow-x-auto px-4 sm:px-6"
+        >
+          {HEADER_TABS.map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onSelectTab(tab.id)}
+                className={`relative whitespace-nowrap shrink-0 px-2.5 py-2 text-[13px] transition-colors ${
+                  isActive
+                    ? 'font-semibold text-[#0C66E4] dark:text-[#579DFF]'
+                    : 'font-medium text-[#44546F] hover:text-[#172B4D] dark:text-[#9FADBC] dark:hover:text-[#DEE4EA]'
+                }`}
+              >
+                {tab.label}
+                {isActive && (
+                  <motion.span
+                    layoutId="topbar-tab-underline"
+                    transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                    className="absolute inset-x-1 bottom-0 h-[2px] rounded-t-full bg-[#0C66E4] dark:bg-[#579DFF]"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </nav>
+      )}
     </header>
   );
 }

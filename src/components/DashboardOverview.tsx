@@ -443,47 +443,47 @@ export function DashboardOverview({
         </div>
       </div>
 
-      {/* Row 1: 4 Taskbito-inspired soft-tinted KPI cards (1 single focal Ocean-Blue card) */}
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+      {/* Row 1: 4 Clean Jira-style KPI cards */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <button
           type="button"
           onClick={() => onOpenTasksWithStatus('all')}
-          className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 text-left transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-slate-700"
+          className="flex flex-col justify-between rounded-[6px] border border-[#DFE1E6] bg-white p-4 text-left transition-colors hover:border-[#0C66E4]/45 dark:border-[#2C333A] dark:bg-[#22272B] dark:hover:border-[#579DFF]/50"
         >
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+          <div className="flex items-center gap-2">
+            <span className="flex h-7 w-7 items-center justify-center rounded-[4px] bg-[#F1F2F4] text-[#44546F] dark:bg-[#2C333A] dark:text-[#9FADBC]">
               <ListTodo className="h-4 w-4" aria-hidden="true" />
             </span>
-            <span className="font-display text-xs font-semibold text-slate-700 dark:text-slate-200">
+            <span className="text-xs font-semibold text-[#44546F] dark:text-[#9FADBC]">
               Total Tasks
             </span>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <p className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+            <p className="font-mono text-2xl font-bold tabular-nums text-[#172B4D] dark:text-[#DEE4EA]">
               {total}
             </p>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">{selectedLabel}</span>
+            <span className="text-[11px] text-[#626F86] dark:text-[#8C9BAB]">{selectedLabel}</span>
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => onOpenTasksWithStatus('completed')}
-          className="flex flex-col justify-between rounded-2xl border border-sky-200/80 bg-sky-50/70 p-4 text-left transition-colors hover:border-[#0E4E7B]/40 dark:border-sky-900/60 dark:bg-sky-950/30"
+          className="flex flex-col justify-between rounded-[6px] border border-[#DFE1E6] bg-white p-4 text-left transition-colors hover:border-[#1F845A]/45 dark:border-[#2C333A] dark:bg-[#22272B] dark:hover:border-emerald-500/50"
         >
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0E4E7B]/12 text-[#0E4E7B] dark:bg-sky-500/20 dark:text-sky-300">
+          <div className="flex items-center gap-2">
+            <span className="flex h-7 w-7 items-center justify-center rounded-[4px] bg-[#DCFFF1] text-[#1F845A] dark:bg-emerald-950/60 dark:text-emerald-400">
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
             </span>
-            <span className="font-display text-xs font-semibold text-slate-800 dark:text-slate-100">
+            <span className="text-xs font-semibold text-[#44546F] dark:text-[#9FADBC]">
               Completed
             </span>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <p className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+            <p className="font-mono text-2xl font-bold tabular-nums text-[#172B4D] dark:text-[#DEE4EA]">
               {positiveDone}
             </p>
-            <span className="font-mono text-[11px] font-semibold tabular-nums text-[#0E4E7B] dark:text-sky-300">
+            <span className="font-mono text-[11px] font-semibold tabular-nums text-[#1F845A] dark:text-emerald-400">
               {adjustedRate}% target
             </span>
           </div>
@@ -492,22 +492,22 @@ export function DashboardOverview({
         <button
           type="button"
           onClick={() => onOpenTasksWithStatus('active')}
-          className="flex flex-col justify-between rounded-2xl border border-amber-200/80 bg-amber-50/65 p-4 text-left transition-colors hover:border-amber-400/70 dark:border-amber-900/50 dark:bg-amber-950/25"
+          className="flex flex-col justify-between rounded-[6px] border border-[#DFE1E6] bg-white p-4 text-left transition-colors hover:border-[#E08E26]/55 dark:border-[#2C333A] dark:bg-[#22272B] dark:hover:border-amber-500/50"
         >
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+          <div className="flex items-center gap-2">
+            <span className="flex h-7 w-7 items-center justify-center rounded-[4px] bg-[#FFF7D6] text-[#974F0C] dark:bg-amber-950/55 dark:text-amber-300">
               <AlertCircle className="h-4 w-4" aria-hidden="true" />
             </span>
-            <span className="font-display text-xs font-semibold text-slate-800 dark:text-slate-100">
-              Pending
+            <span className="text-xs font-semibold text-[#44546F] dark:text-[#9FADBC]">
+              To Do
             </span>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <p className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+            <p className="font-mono text-2xl font-bold tabular-nums text-[#172B4D] dark:text-[#DEE4EA]">
               {pendingCount}
             </p>
-            <span className="text-[11px] text-amber-800/80 dark:text-amber-300/80">
-              {adjustedCount > 0 ? `${adjustedCount} adjusted` : 'to finish'}
+            <span className="text-[11px] text-[#626F86] dark:text-[#8C9BAB]">
+              {adjustedCount > 0 ? `${adjustedCount} adjusted` : 'remaining'}
             </span>
           </div>
         </button>
@@ -515,23 +515,23 @@ export function DashboardOverview({
         <button
           type="button"
           onClick={onOpenTasksTab}
-          className="flex flex-col justify-between rounded-2xl border border-[#0E4E7B] bg-gradient-to-br from-[#0B395A] to-[#0E4E7B] p-4 text-left text-white transition-transform hover:-translate-y-0.5"
+          className="flex flex-col justify-between rounded-[6px] border border-[#0C66E4]/30 bg-[#E9F2FF] p-4 text-left transition-colors hover:border-[#0C66E4]/60 dark:border-[#579DFF]/35 dark:bg-[#1C2B41]"
         >
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/15 text-sky-100">
+          <div className="flex items-center gap-2">
+            <span className="flex h-7 w-7 items-center justify-center rounded-[4px] bg-[#0C66E4] text-white dark:bg-[#579DFF] dark:text-[#1D2125]">
               <Clock className="h-4 w-4" aria-hidden="true" />
             </span>
-            <span className="font-display text-xs font-semibold text-sky-50">
+            <span className="text-xs font-semibold text-[#0C66E4] dark:text-[#85B8FF]">
               Focus Time
             </span>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <p className="font-mono text-2xl font-bold tabular-nums">
+            <p className="font-mono text-2xl font-bold tabular-nums text-[#09326C] dark:text-white">
               {totalTrackedSelectedSeconds > 0
                 ? formatShortHoursMinutes(totalTrackedSelectedSeconds)
                 : '0m'}
             </p>
-            <span className="text-[11px] text-sky-100/80">
+            <span className="text-[11px] text-[#0C66E4]/80 dark:text-[#85B8FF]/80">
               {timedTasksCount > 0 ? `${timedTasksCount} timed` : 'start timer'}
             </span>
           </div>
@@ -539,8 +539,8 @@ export function DashboardOverview({
       </div>
 
       {/* Row 2: Priority Breakdown + Smooth Focus Curve (8 cols) | Status Overview Mini-Rings (4 cols) */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-stretch">
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 lg:col-span-8 dark:border-slate-800 dark:bg-slate-900/60">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:items-stretch">
+        <section className="rounded-[6px] border border-[#DFE1E6] bg-white p-5 lg:col-span-8 dark:border-[#2C333A] dark:bg-[#22272B]">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div>
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -636,8 +636,8 @@ export function DashboardOverview({
             >
               <defs>
                 <linearGradient id="smoothOceanFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#0E4E7B" stopOpacity="0.18" />
-                  <stop offset="100%" stopColor="#0E4E7B" stopOpacity="0.01" />
+                  <stop offset="0%" stopColor="#0C66E4" stopOpacity="0.16" />
+                  <stop offset="100%" stopColor="#0C66E4" stopOpacity="0.01" />
                 </linearGradient>
               </defs>
 
@@ -699,8 +699,8 @@ export function DashboardOverview({
                   key={`${chartMetric}-${chartSpan}-${chartPoints.length}`}
                   d={linePath}
                   fill="none"
-                  stroke="#0E4E7B"
-                  strokeWidth="2.5"
+                  stroke="#0C66E4"
+                  strokeWidth="2.2"
                   strokeLinecap="round"
                   initial={{ pathLength: 0.2, opacity: 0.7 }}
                   animate={{ pathLength: 1, opacity: 1 }}
@@ -773,7 +773,7 @@ export function DashboardOverview({
         </section>
 
         {/* Taskbito + Taskz Status Overview Panel with 3 live SVG circular progress rings */}
-        <section className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 lg:col-span-4 dark:border-slate-800 dark:bg-slate-900/60">
+        <section className="flex flex-col justify-between rounded-[6px] border border-[#DFE1E6] bg-white p-5 lg:col-span-4 dark:border-[#2C333A] dark:bg-[#22272B]">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -857,8 +857,8 @@ export function DashboardOverview({
       </div>
 
       {/* Row 3: Taskz-inspired Bold Capsule Goals Progress Bars (7 cols) + Follow-Ups (5 cols) */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900/60">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+        <section className="rounded-[6px] border border-[#DFE1E6] bg-white p-5 lg:col-span-7 dark:border-[#2C333A] dark:bg-[#22272B]">
           <div className="flex items-center justify-between gap-2">
             <h2 className="inline-flex items-center gap-1.5 font-display text-sm font-bold text-slate-900 dark:text-slate-100">
               <Target className="h-4 w-4 text-[#0E4E7B] dark:text-sky-400" aria-hidden="true" />
@@ -926,7 +926,7 @@ export function DashboardOverview({
           )}
         </section>
 
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900/60">
+        <section className="rounded-[6px] border border-[#DFE1E6] bg-white p-5 lg:col-span-5 dark:border-[#2C333A] dark:bg-[#22272B]">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
               Follow-Ups
