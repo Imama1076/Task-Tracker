@@ -69,27 +69,23 @@ export function Sidebar({
           type="button"
           onClick={() => handleNav(item.id)}
           aria-current={isActive ? 'page' : undefined}
-          className={`group flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] transition-colors whitespace-nowrap ${
+          className={`group flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-[13.5px] transition-all whitespace-nowrap ${
             isActive
-              ? 'bg-white font-semibold text-[#0E4E7B] shadow-sm dark:bg-[#193A56] dark:text-white'
-              : 'font-medium text-white/80 hover:bg-white/12 hover:text-white'
+              ? 'bg-gradient-to-r from-[#0E4E7B] to-[#125C8E] font-semibold text-white shadow-[0_6px_18px_rgba(14,78,123,0.35)] ring-1 ring-white/10'
+              : 'font-medium text-[#8EA5BA] hover:bg-white/[0.06] hover:text-white'
           }`}
         >
           <Icon
-            className={`h-4 w-4 shrink-0 transition-colors ${
-              isActive
-                ? 'text-[#0E4E7B] dark:text-[#7EB2D4]'
-                : 'text-white/70 group-hover:text-white'
+            className={`h-[18px] w-[18px] shrink-0 transition-colors ${
+              isActive ? 'text-white' : 'text-[#738A9F] group-hover:text-white'
             }`}
             aria-hidden="true"
           />
           <span className="flex-1 text-left truncate">{item.label}</span>
           {count > 0 && (
             <span
-              className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-                isActive
-                  ? 'bg-[#EBF3F9] text-[#0E4E7B] dark:bg-[#0E4E7B] dark:text-white'
-                  : 'bg-white/15 text-white/90'
+              className={`text-[12px] font-medium tabular-nums ${
+                isActive ? 'text-white/90' : 'text-[#6D849A] group-hover:text-white/80'
               }`}
             >
               {count}
@@ -100,32 +96,34 @@ export function Sidebar({
     });
 
   const sidebarContent = (
-    <div className="flex h-full w-56 flex-col bg-[#0E4E7B] text-white dark:border-r dark:border-[#1E3347] dark:bg-[#0D2133]">
+    <div className="flex h-full w-60 flex-col bg-[#060B10] text-white border-r border-white/[0.05]">
       {/* Brand Header */}
-      <div className="flex items-center justify-between px-4 pt-5 pb-4">
+      <div className="flex items-center justify-between px-4 pt-6 pb-5">
         <button
           type="button"
           onClick={() => handleNav('dashboard')}
-          className="flex items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          className="flex items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E4E7B]"
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white shadow-sm">
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 28 28"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M6.5 14.5L11.2 19.2L21.5 8.8"
-                stroke="#0E4E7B"
-                strokeWidth="3.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#176596] to-[#0E4E7B] shadow-[0_4px_14px_rgba(14,78,123,0.45)] ring-1 ring-[#4BA3D9]/30">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full ring-1 ring-white/40">
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 20 20"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M4.5 10.5L8.2 14.2L15.5 6.5"
+                  stroke="white"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
           </span>
-          <span className="text-[15px] font-bold tracking-tight text-white whitespace-nowrap">
+          <span className="text-[19px] font-bold tracking-tight text-white whitespace-nowrap">
             TaskSession
           </span>
         </button>
@@ -134,41 +132,42 @@ export function Sidebar({
           type="button"
           onClick={onCloseMobile}
           aria-label="Close navigation menu"
-          className="rounded-lg p-1 text-white/75 hover:bg-white/15 hover:text-white lg:hidden"
+          className="rounded-lg p-1.5 text-[#8EA5BA] hover:bg-white/10 hover:text-white lg:hidden"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
       {/* Navigation Links */}
-      <nav aria-label="Workspace sidebar" className="flex-1 space-y-5 overflow-y-auto px-3 py-1">
+      <nav aria-label="Workspace sidebar" className="flex-1 space-y-6 overflow-y-auto px-3 py-1">
         <div className="space-y-1">
-          <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-white/55">
-            Workspace
-          </p>
           {renderNavGroup(MAIN_NAV_ITEMS)}
         </div>
 
-        <div className="space-y-1 border-t border-white/12 pt-4">
-          <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-white/55">
+        <div className="space-y-1">
+          <p className="px-3.5 pb-1.5 text-[12px] font-medium text-[#698096]">
             Tools
           </p>
           {renderNavGroup(TOOL_NAV_ITEMS)}
         </div>
       </nav>
 
-      {/* Primary Create Action */}
-      <div className="border-t border-white/12 p-3.5">
+      {/* Bottom Prominent Add New Task Card Button */}
+      <div className="px-3.5 pb-4 pt-3">
         <button
           type="button"
           onClick={() => {
             onOpenNewTask();
             onCloseMobile();
           }}
-          className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-white px-3 py-2.5 text-[13px] font-semibold text-[#0E4E7B] shadow-sm transition-colors hover:bg-[#EBF3F9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white dark:bg-[#4BA3D9] dark:text-[#0C1926] dark:hover:bg-[#72B9E4]"
+          className="group relative flex w-full flex-col items-center justify-center gap-2.5 overflow-hidden rounded-2xl bg-gradient-to-b from-[#1A6596] via-[#0E4E7B] to-[#0B436B] px-4 py-5 text-white shadow-[0_10px_28px_rgba(14,78,123,0.42)] ring-1 ring-[#66B2E2]/20 transition-all hover:from-[#1F72A8] hover:to-[#0E4E7B] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4BA3D9]"
         >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>Create task</span>
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/25 transition-transform group-hover:scale-105">
+            <Plus className="h-5 w-5 text-white" aria-hidden="true" />
+          </span>
+          <span className="text-[13.5px] font-semibold tracking-tight text-white">
+            Add New Task
+          </span>
         </button>
       </div>
     </div>
@@ -182,7 +181,7 @@ export function Sidebar({
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
             onClick={onCloseMobile}
-            className="fixed inset-0 bg-[#0A1929]/50 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-[#060B10]/65 backdrop-blur-[1px]"
           />
           <div className="relative z-10 h-full">{sidebarContent}</div>
         </div>
