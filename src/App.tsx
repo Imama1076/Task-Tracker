@@ -4396,7 +4396,6 @@ export default function App() {
           activeTaskDateLabel={activeTimerTaskDateLabel}
           privacyBlur={state.settings.privacyBlur}
           hasPasscode={hasPasscode}
-          onSelectTab={setActiveTab}
           breakEnabled={state.settings.breakEnabled}
           breakAutoPause={state.settings.breakAutoPause}
           workIntervalMinutes={state.settings.workIntervalMinutes}
@@ -4560,14 +4559,7 @@ export default function App() {
                     setStatusFilter(nextStatus);
                     setActiveTab('tasks');
                   }}
-                  onSearchTasks={(q) => {
-                    setSearchQuery(q);
-                    setActiveTab('tasks');
-                  }}
-                  onOpenCalendarTab={() => setActiveTab('calendar')}
                   onOpenGoalsTab={() => setActiveTab('weekly')}
-                  onOpenHistoryTab={() => setActiveTab('history')}
-                  onOpenNewTask={() => setIsNewTaskModalOpen(true)}
                 />
               )}
 

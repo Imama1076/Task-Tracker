@@ -52,7 +52,6 @@ interface TopBarProps {
   onSetFocusTime: (totalSeconds: number) => void;
   onToggleTheme: () => void;
   onOpenMobileMenu: () => void;
-  onSelectTab?: (tab: WorkspaceTab) => void;
 }
 
 const TAB_TITLES: Record<WorkspaceTab, string> = {
@@ -61,20 +60,10 @@ const TAB_TITLES: Record<WorkspaceTab, string> = {
   calendar: 'Calendar',
   weekly: 'Goals',
   schedule: 'Day Overrides',
-  history: 'Reports',
-  notes: 'Notes',
-  backup: 'Settings',
+  history: 'Work History',
+  notes: 'Daily Notes',
+  backup: 'Backup & Settings',
 };
-
-const HEADER_TABS: { id: WorkspaceTab; label: string }[] = [
-  { id: 'dashboard', label: 'Summary' },
-  { id: 'tasks', label: 'Daily Tasks' },
-  { id: 'calendar', label: 'Calendar' },
-  { id: 'weekly', label: 'Goals' },
-  { id: 'schedule', label: 'Overrides' },
-  { id: 'history', label: 'Reports' },
-  { id: 'notes', label: 'Notes' },
-];
 
 function formatCountdownShort(totalSeconds: number): string {
   const clamped = Math.max(0, totalSeconds);
@@ -110,7 +99,6 @@ export function TopBar({
   onSetFocusTime,
   onToggleTheme,
   onOpenMobileMenu,
-  onSelectTab,
 }: TopBarProps) {
   const [popoverMode, setPopoverMode] = useState<'none' | 'time' | 'break'>('none');
   const [hoursInput, setHoursInput] = useState('');
@@ -163,8 +151,7 @@ export function TopBar({
 
   return (
     <header className="sticky top-0 z-30 border-b border-[#DCE5EE] bg-white/95 backdrop-blur-sm dark:border-[#1E2E3F] dark:bg-[#17212B]/95">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-3 pb-2 sm:px-6">
-        {/* Left Zone: Mobile Trigger + Breadcrumb & Title */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
@@ -176,14 +163,12 @@ export function TopBar({
           </button>
 
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[11px] text-[#60758B] dark:text-[#8CA3B8]">
-              <span>Workspace</span>
-              <span aria-hidden="true">/</span>
-              <span className="truncate">{formatFullDate(todayKey)}</span>
-            </div>
             <h1 className="text-[18px] font-bold leading-tight tracking-tight text-[#12263A] dark:text-[#E6EDF5] whitespace-nowrap">
               {TAB_TITLES[activeTab]}
             </h1>
+            <p className="truncate text-[11px] text-[#60758B] dark:text-[#8CA3B8]">
+              {formatFullDate(todayKey)}
+            </p>
           </div>
         </div>
 
@@ -643,39 +628,6 @@ export function TopBar({
           </button>
         </div>
       </div>
-
-      {/* Horizontal Underlined View Tabs */}
-      {onSelectTab && (
-        <nav
-          aria-label="Workspace tabs"
-          className="flex items-center gap-1 overflow-x-auto px-4 sm:px-6"
-        >
-          {HEADER_TABS.map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onSelectTab(tab.id)}
-                className={`relative whitespace-nowrap shrink-0 px-2.5 py-2 text-[13px] transition-colors ${
-                  isActive
-                    ? 'font-semibold text-[#0E4E7B] dark:text-[#66B2E2]'
-                    : 'font-medium text-[#4F647A] hover:text-[#12263A] dark:text-[#96ACC1] dark:hover:text-[#E6EDF5]'
-                }`}
-              >
-                {tab.label}
-                {isActive && (
-                  <motion.span
-                    layoutId="topbar-tab-underline"
-                    transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                    className="absolute inset-x-1 bottom-0 h-[2.5px] rounded-t-full bg-[#0E4E7B] dark:bg-[#66B2E2]"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </nav>
-      )}
     </header>
   );
 }
