@@ -3323,7 +3323,7 @@ export default function App() {
             </span>
             <span aria-hidden="true" className="text-[#C1C7D0] dark:text-[#454F59]">·</span>
             <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-[#44546F] dark:text-[#9FADBC]">
-              <Clock className="h-3 w-3 text-[#0C66E4] dark:text-[#579DFF]" aria-hidden="true" />
+              <Clock className="h-3 w-3 text-[#0E4E7B] dark:text-[#66B2E2]" aria-hidden="true" />
               {formatShortHoursMinutes(dayTotalTimeSeconds)}
             </span>
           </div>
@@ -3372,7 +3372,7 @@ export default function App() {
                 onClick={() => setDashboardDateKey(todayKey)}
                 className={`rounded-[3px] px-2 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                   targetChecklistDate === todayKey
-                    ? 'bg-[#0C66E4] text-white dark:bg-[#579DFF] dark:text-[#1D2125]'
+                    ? 'bg-[#0E4E7B] text-white dark:bg-[#66B2E2] dark:text-[#1D2125]'
                     : 'text-[#44546F] hover:text-[#172B4D] dark:text-[#9FADBC]'
                 }`}
               >
@@ -3403,7 +3403,7 @@ export default function App() {
             </div>
 
             <label className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#DFE1E6] bg-white px-2 py-1 text-xs text-[#44546F] dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#B6C2CF]">
-              <Calendar className="h-3.5 w-3.5 text-[#0C66E4] dark:text-[#579DFF]" aria-hidden="true" />
+              <Calendar className="h-3.5 w-3.5 text-[#0E4E7B] dark:text-[#66B2E2]" aria-hidden="true" />
               <input
                 type="date"
                 value={targetChecklistDate}
@@ -3430,7 +3430,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setDashboardDateKey(todayKey)}
-                className="rounded-[4px] bg-[#0C66E4] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#0055CC] dark:bg-[#579DFF] dark:text-[#1D2125]"
+                className="rounded-[4px] bg-[#0E4E7B] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#135D90] dark:bg-[#66B2E2] dark:text-[#1D2125]"
               >
                 Back to Today
               </button>
@@ -3660,7 +3660,7 @@ export default function App() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search tasks"
                 aria-label="Search tasks"
-                className="w-full rounded-[4px] border border-[#DFE1E6] bg-white py-1.5 pl-8 pr-2.5 text-[13px] text-[#172B4D] placeholder:text-[#626F86] focus:border-[#0C66E4] focus:outline-none dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#DEE4EA] dark:placeholder:text-[#8C9BAB]"
+                className="w-full rounded-[4px] border border-[#DFE1E6] bg-white py-1.5 pl-8 pr-2.5 text-[13px] text-[#172B4D] placeholder:text-[#626F86] focus:border-[#0E4E7B] focus:outline-none dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#DEE4EA] dark:placeholder:text-[#8C9BAB]"
               />
             </div>
 
@@ -3668,7 +3668,7 @@ export default function App() {
               aria-label="Filter by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-              className="rounded-[4px] border border-[#DFE1E6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#44546F] hover:bg-[#F7F8F9] focus:border-[#0C66E4] focus:outline-none dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#B6C2CF]"
+              className="rounded-[4px] border border-[#DFE1E6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#44546F] hover:bg-[#F7F8F9] focus:border-[#0E4E7B] focus:outline-none dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#B6C2CF]"
             >
               <option value="all">Status: All</option>
               <option value="active">To Do</option>
@@ -3682,7 +3682,7 @@ export default function App() {
               aria-label="Filter by type"
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value as TypeFilter)}
-              className="rounded-[4px] border border-[#DFE1E6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#44546F] hover:bg-[#F7F8F9] focus:border-[#0C66E4] focus:outline-none dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#B6C2CF]"
+              className="rounded-[4px] border border-[#DFE1E6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#44546F] hover:bg-[#F7F8F9] focus:border-[#0E4E7B] focus:outline-none dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#B6C2CF]"
             >
               <option value="all">Type: All</option>
               <option value="recurring">Daily Routine</option>
@@ -3694,7 +3694,7 @@ export default function App() {
               aria-label="Filter by priority"
               value={priorityFilter}
               onChange={(e) => setPriorityFilter(e.target.value as PriorityFilter)}
-              className="rounded-[4px] border border-[#DFE1E6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#44546F] hover:bg-[#F7F8F9] focus:border-[#0C66E4] focus:outline-none dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#B6C2CF]"
+              className="rounded-[4px] border border-[#DFE1E6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#44546F] hover:bg-[#F7F8F9] focus:border-[#0E4E7B] focus:outline-none dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#B6C2CF]"
             >
               <option value="all">Priority: All</option>
               <option value="high">High</option>
@@ -3706,7 +3706,7 @@ export default function App() {
               aria-label="Sort tasks"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortOption)}
-              className="rounded-[4px] border border-[#DFE1E6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#44546F] hover:bg-[#F7F8F9] focus:border-[#0C66E4] focus:outline-none dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#B6C2CF]"
+              className="rounded-[4px] border border-[#DFE1E6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#44546F] hover:bg-[#F7F8F9] focus:border-[#0E4E7B] focus:outline-none dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#B6C2CF]"
             >
               <option value="priority">Sort: Priority</option>
               <option value="status">Sort: Status</option>
@@ -3722,7 +3722,7 @@ export default function App() {
                   setPriorityFilter('all');
                   setSearchQuery('');
                 }}
-                className="text-xs font-medium text-[#0C66E4] hover:underline dark:text-[#579DFF]"
+                className="text-xs font-medium text-[#0E4E7B] hover:underline dark:text-[#66B2E2]"
               >
                 Clear filters
               </button>
@@ -3742,7 +3742,7 @@ export default function App() {
                 aria-label="List view"
                 className={`inline-flex items-center gap-1 rounded-[3px] px-2 py-1 text-xs font-medium transition-colors ${
                   taskViewMode === 'list'
-                    ? 'bg-white text-[#0C66E4] shadow-2xs dark:bg-[#2C333A] dark:text-[#579DFF]'
+                    ? 'bg-white text-[#0E4E7B] shadow-2xs dark:bg-[#2C333A] dark:text-[#66B2E2]'
                     : 'text-[#44546F] hover:text-[#172B4D] dark:text-[#9FADBC]'
                 }`}
               >
@@ -3756,7 +3756,7 @@ export default function App() {
                 aria-label="Board view"
                 className={`inline-flex items-center gap-1 rounded-[3px] px-2 py-1 text-xs font-medium transition-colors ${
                   taskViewMode === 'board'
-                    ? 'bg-white text-[#0C66E4] shadow-2xs dark:bg-[#2C333A] dark:text-[#579DFF]'
+                    ? 'bg-white text-[#0E4E7B] shadow-2xs dark:bg-[#2C333A] dark:text-[#66B2E2]'
                     : 'text-[#44546F] hover:text-[#172B4D] dark:text-[#9FADBC]'
                 }`}
               >
@@ -3768,7 +3768,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setInlineCreateOpen((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-[4px] bg-[#0C66E4] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0055CC] dark:bg-[#579DFF] dark:text-[#1D2125] dark:hover:bg-[#85B8FF] whitespace-nowrap"
+              className="inline-flex items-center gap-1 rounded-[4px] bg-[#0E4E7B] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#135D90] dark:bg-[#66B2E2] dark:text-[#1D2125] dark:hover:bg-[#85B8FF] whitespace-nowrap"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Create</span>
@@ -3782,7 +3782,7 @@ export default function App() {
             onSubmit={(e) => {
               handleQuickAddSubmit(e);
             }}
-            className="flex flex-col gap-2 rounded-[6px] border border-[#0C66E4]/40 bg-[#F0F7FF]/60 p-2.5 xl:flex-row xl:items-center dark:border-[#579DFF]/40 dark:bg-[#1C2B41]/30"
+            className="flex flex-col gap-2 rounded-[6px] border border-[#0E4E7B]/40 bg-[#F2F7FB]/60 p-2.5 xl:flex-row xl:items-center dark:border-[#66B2E2]/40 dark:bg-[#193A56]/30"
           >
             <input
               type="text"
@@ -3797,7 +3797,7 @@ export default function App() {
                   : 'What needs to be done?'
               }
               aria-label="Quick add task title"
-              className="min-w-0 flex-1 rounded-[3px] border border-[#DFE1E6] bg-white px-3 py-1.5 text-[13px] text-[#172B4D] placeholder:text-[#626F86] focus:border-[#0C66E4] focus:outline-none dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#DEE4EA]"
+              className="min-w-0 flex-1 rounded-[3px] border border-[#DFE1E6] bg-white px-3 py-1.5 text-[13px] text-[#172B4D] placeholder:text-[#626F86] focus:border-[#0E4E7B] focus:outline-none dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#DEE4EA]"
             />
 
             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -3834,7 +3834,7 @@ export default function App() {
 
               <button
                 type="submit"
-                className="rounded-[3px] bg-[#0C66E4] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0055CC]"
+                className="rounded-[3px] bg-[#0E4E7B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#135D90]"
               >
                 Add
               </button>
@@ -4224,7 +4224,7 @@ export default function App() {
                       </span>
                       <span
                         title="Adjusted / Alternative count"
-                        className="inline-flex min-w-[24px] items-center justify-center rounded-[3px] bg-[#CCE0FF] px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#09326C] dark:bg-[#1C2B41] dark:text-[#85B8FF]"
+                        className="inline-flex min-w-[24px] items-center justify-center rounded-[3px] bg-[#D6E7F5] px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#0E4E7B] dark:bg-[#193A56] dark:text-[#85B8FF]"
                       >
                         {grpAdj}
                       </span>
@@ -4374,7 +4374,7 @@ export default function App() {
   const showRightSummaryRail = activeTab === 'tasks';
 
   return (
-    <div className="flex min-h-screen bg-white text-[#172B4D] transition-colors dark:bg-[#1D2125] dark:text-[#DEE4EA]">
+    <div className="flex min-h-screen bg-[#EEF3F8] text-[#12263A] transition-colors dark:bg-[#121820] dark:text-[#E6EDF5]">
       <Sidebar
         activeTab={activeTab}
         activeTaskCount={unifiedTasks.filter((t) => t.status === 'active').length}
@@ -4558,6 +4558,10 @@ export default function App() {
                   onOpenTasksTab={() => setActiveTab('tasks')}
                   onOpenTasksWithStatus={(nextStatus) => {
                     setStatusFilter(nextStatus);
+                    setActiveTab('tasks');
+                  }}
+                  onSearchTasks={(q) => {
+                    setSearchQuery(q);
                     setActiveTab('tasks');
                   }}
                   onOpenCalendarTab={() => setActiveTab('calendar')}

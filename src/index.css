@@ -4,23 +4,38 @@
 @theme {
   --font-display: 'Public Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-sans: 'Public Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --font-mono: 'Public Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --color-brand: #0E4E7B;
+  --color-brand-hover: #135D90;
+  --color-brand-mid: #3B82A6;
+  --color-brand-light: #7EB2D4;
+  --color-brand-soft: #EBF3F9;
+  --color-accent-warm: #E07A47;
 }
 
 @layer base {
-  html {
+  html,
+  body {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
 
+  button,
+  input,
+  select,
+  textarea {
+    font-family: var(--font-sans);
+  }
+
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
-    letter-spacing: -0.015em;
+    letter-spacing: -0.018em;
   }
 
   .font-mono {
-    font-family: var(--font-mono);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
   }
 }
 

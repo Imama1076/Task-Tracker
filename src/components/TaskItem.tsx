@@ -128,7 +128,7 @@ function PriorityGlyph({ priority }: { priority: Priority }) {
     <span
       title="Low priority"
       aria-label="Low priority"
-      className="inline-flex h-6 w-6 items-center justify-center rounded-[3px] text-[#0C66E4] dark:text-[#579DFF]"
+      className="inline-flex h-6 w-6 items-center justify-center rounded-[3px] text-[#0E4E7B] dark:text-[#66B2E2]"
     >
       <ChevronDown className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
     </span>
@@ -295,7 +295,7 @@ export function TaskItem({
     ? {
         label: 'In Progress',
         className:
-          'bg-[#E9F2FF] text-[#0C66E4] border-[#0C66E4]/25 dark:bg-[#1C2B41] dark:text-[#579DFF] dark:border-[#579DFF]/30',
+          'bg-[#EBF3F9] text-[#0E4E7B] border-[#0E4E7B]/25 dark:bg-[#193A56] dark:text-[#66B2E2] dark:border-[#66B2E2]/30',
       }
     : isCompleted
     ? {
@@ -313,7 +313,7 @@ export function TaskItem({
     ? {
         label: 'Adjusted',
         className:
-          'bg-[#E9F2FF] text-[#09326C] border-[#0C66E4]/20 dark:bg-[#1C2B41] dark:text-[#85B8FF] dark:border-[#579DFF]/25',
+          'bg-[#EBF3F9] text-[#0E4E7B] border-[#0E4E7B]/20 dark:bg-[#193A56] dark:text-[#85B8FF] dark:border-[#66B2E2]/25',
       }
     : isSkipped
     ? {
@@ -332,7 +332,7 @@ export function TaskItem({
       ? 'bg-amber-500'
       : task.type === 'recurring'
       ? 'bg-[#1F845A]'
-      : 'bg-[#0C66E4]';
+      : 'bg-[#0E4E7B]';
 
   const categoryLabel =
     task.category === 'client'
@@ -354,7 +354,7 @@ export function TaskItem({
       transition={{ duration: 0.14 }}
       className={`group transition-colors ${
         isTimerRunning
-          ? 'bg-[#F0F7FF] dark:bg-[#1C2B41]/40'
+          ? 'bg-[#F2F7FB] dark:bg-[#193A56]/40'
           : 'bg-white hover:bg-[#F7F8F9] dark:bg-[#22272B] dark:hover:bg-[#282E33]'
       }`}
     >
@@ -386,10 +386,10 @@ export function TaskItem({
               onToggleComplete(task);
             }}
             aria-label={isCompleted ? `Mark "${task.title}" active` : `Complete "${task.title}"`}
-            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0C66E4] ${
+            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E4E7B] ${
               isCompleted
-                ? 'border-[#0C66E4] bg-[#0C66E4] text-white dark:border-[#579DFF] dark:bg-[#579DFF] dark:text-[#1D2125]'
-                : 'border-[#8590A2] bg-white text-transparent hover:border-[#0C66E4] dark:border-[#738496] dark:bg-[#1D2125] dark:hover:border-[#579DFF]'
+                ? 'border-[#0E4E7B] bg-[#0E4E7B] text-white dark:border-[#66B2E2] dark:bg-[#66B2E2] dark:text-[#1D2125]'
+                : 'border-[#8590A2] bg-white text-transparent hover:border-[#0E4E7B] dark:border-[#738496] dark:bg-[#1D2125] dark:hover:border-[#66B2E2]'
             }`}
           >
             <Check className="h-3 w-3 stroke-[3]" aria-hidden="true" />
@@ -401,7 +401,7 @@ export function TaskItem({
             ) : task.type === 'recurring' ? (
               <Repeat className="h-3.5 w-3.5 text-[#1F845A] dark:text-emerald-400" />
             ) : (
-              <CheckSquare className="h-3.5 w-3.5 text-[#0C66E4] dark:text-[#579DFF]" />
+              <CheckSquare className="h-3.5 w-3.5 text-[#0E4E7B] dark:text-[#66B2E2]" />
             )}
           </span>
 
@@ -422,7 +422,7 @@ export function TaskItem({
                 autoFocus
                 value={editTitle}
                 onChange={(e) => setEditTitle(e.target.value)}
-                className="min-w-[180px] flex-1 rounded-[3px] border border-[#0C66E4] bg-white px-2.5 py-1 text-[13px] text-[#172B4D] focus:outline-none dark:bg-[#1D2125] dark:text-[#DEE4EA]"
+                className="min-w-[180px] flex-1 rounded-[3px] border border-[#0E4E7B] bg-white px-2.5 py-1 text-[13px] text-[#172B4D] focus:outline-none dark:bg-[#1D2125] dark:text-[#DEE4EA]"
               />
               <select
                 aria-label="Priority"
@@ -479,7 +479,7 @@ export function TaskItem({
               )}
               <button
                 type="submit"
-                className="rounded-[3px] bg-[#0C66E4] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#0055CC]"
+                className="rounded-[3px] bg-[#0E4E7B] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#135D90]"
               >
                 Save
               </button>
@@ -569,9 +569,9 @@ export function TaskItem({
                     className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[#172B4D] hover:bg-[#F1F2F4] dark:text-[#DEE4EA] dark:hover:bg-[#2C333A]"
                   >
                     {isTimerRunning ? (
-                      <Pause className="h-3.5 w-3.5 text-[#0C66E4]" aria-hidden="true" />
+                      <Pause className="h-3.5 w-3.5 text-[#0E4E7B]" aria-hidden="true" />
                     ) : (
-                      <Play className="h-3.5 w-3.5 text-[#0C66E4]" aria-hidden="true" />
+                      <Play className="h-3.5 w-3.5 text-[#0E4E7B]" aria-hidden="true" />
                     )}
                     <span>{isTimerRunning ? 'Pause Timer' : 'Start Timer'}</span>
                   </button>
@@ -641,7 +641,7 @@ export function TaskItem({
               }
               className={`inline-flex min-w-[46px] items-center justify-center gap-1 rounded-[3px] px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums transition-colors ${
                 isTimerRunning
-                  ? 'bg-[#0C66E4] text-white dark:bg-[#579DFF] dark:text-[#1D2125]'
+                  ? 'bg-[#0E4E7B] text-white dark:bg-[#66B2E2] dark:text-[#1D2125]'
                   : 'bg-[#F1F2F4] text-[#44546F] hover:bg-[#DFE1E6] dark:bg-[#2C333A] dark:text-[#B6C2CF] dark:hover:bg-[#38414A]'
               }`}
             >
@@ -667,7 +667,7 @@ export function TaskItem({
                 aria-label={`Comment on "${task.title}"`}
                 className={`inline-flex items-center gap-0.5 rounded-[3px] p-1 transition-colors ${
                   commentComposerOpen || (task.comments?.length ?? 0) > 0
-                    ? 'text-[#0C66E4] dark:text-[#579DFF]'
+                    ? 'text-[#0E4E7B] dark:text-[#66B2E2]'
                     : 'text-[#626F86] hover:bg-[#DFE1E6]/70 hover:text-[#172B4D] dark:text-[#8C9BAB] dark:hover:bg-[#38414A]'
                 }`}
               >
@@ -728,7 +728,7 @@ export function TaskItem({
                   className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[#DFE1E6] bg-[#F7F8F9] px-3 py-1.5 dark:border-[#38414A] dark:bg-[#1D2125]"
                 >
                   <div className="flex items-center gap-1.5 text-xs text-[#172B4D] dark:text-[#DEE4EA]">
-                    <Award className="h-3.5 w-3.5 text-[#0C66E4] dark:text-[#579DFF]" aria-hidden="true" />
+                    <Award className="h-3.5 w-3.5 text-[#0E4E7B] dark:text-[#66B2E2]" aria-hidden="true" />
                     <span className="font-medium">Rate performance &amp; learning:</span>
                   </div>
                   <div className="flex flex-wrap items-center gap-1">
@@ -746,7 +746,7 @@ export function TaskItem({
                           className={`rounded-[3px] border px-2 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
                             isSelected
                               ? opt.activeClass
-                              : 'border-[#DFE1E6] bg-white text-[#44546F] hover:border-[#0C66E4] hover:text-[#0C66E4] dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#9FADBC]'
+                              : 'border-[#DFE1E6] bg-white text-[#44546F] hover:border-[#0E4E7B] hover:text-[#0E4E7B] dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#9FADBC]'
                           }`}
                         >
                           {opt.label}
@@ -778,7 +778,7 @@ export function TaskItem({
                   <button
                     type="button"
                     onClick={() => openDrawer('alternative')}
-                    className="font-medium text-[#0C66E4] hover:underline dark:text-[#579DFF]"
+                    className="font-medium text-[#0E4E7B] hover:underline dark:text-[#66B2E2]"
                   >
                     Edit
                   </button>
@@ -799,7 +799,7 @@ export function TaskItem({
                   <span
                     className={`font-semibold ${
                       isDeferred
-                        ? 'text-[#0C66E4] dark:text-[#579DFF]'
+                        ? 'text-[#0E4E7B] dark:text-[#66B2E2]'
                         : 'text-[#974F0C] dark:text-amber-300'
                     }`}
                   >
@@ -812,7 +812,7 @@ export function TaskItem({
                     <button
                       type="button"
                       onClick={() => openDrawer('justify')}
-                      className="font-medium text-[#0C66E4] hover:underline dark:text-[#579DFF]"
+                      className="font-medium text-[#0E4E7B] hover:underline dark:text-[#66B2E2]"
                     >
                       Edit
                     </button>
@@ -887,7 +887,7 @@ export function TaskItem({
                   className={`inline-flex items-center gap-1.5 rounded-[4px] px-3 py-1.5 text-xs font-semibold text-white transition-colors ${
                     isTimerRunning
                       ? 'bg-[#172B4D] hover:bg-[#091E42] dark:bg-[#38414A]'
-                      : 'bg-[#0C66E4] hover:bg-[#0055CC]'
+                      : 'bg-[#0E4E7B] hover:bg-[#135D90]'
                   }`}
                 >
                   {isTimerRunning ? (
@@ -962,7 +962,7 @@ export function TaskItem({
                     onChange={(e) => setManualHours(e.target.value)}
                     placeholder="0"
                     aria-label="Hours to add or set"
-                    className="w-12 rounded-[3px] border border-[#DFE1E6] bg-white px-1.5 py-1 text-center font-mono text-xs tabular-nums text-[#172B4D] focus:border-[#0C66E4] focus:outline-none dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#DEE4EA]"
+                    className="w-12 rounded-[3px] border border-[#DFE1E6] bg-white px-1.5 py-1 text-center font-mono text-xs tabular-nums text-[#172B4D] focus:border-[#0E4E7B] focus:outline-none dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#DEE4EA]"
                   />
                   <span className="text-xs text-[#626F86]">h</span>
                 </div>
@@ -975,7 +975,7 @@ export function TaskItem({
                     onChange={(e) => setManualMinutes(e.target.value)}
                     placeholder="25"
                     aria-label="Minutes to add or set"
-                    className="w-14 rounded-[3px] border border-[#DFE1E6] bg-white px-1.5 py-1 text-center font-mono text-xs tabular-nums text-[#172B4D] focus:border-[#0C66E4] focus:outline-none dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#DEE4EA]"
+                    className="w-14 rounded-[3px] border border-[#DFE1E6] bg-white px-1.5 py-1 text-center font-mono text-xs tabular-nums text-[#172B4D] focus:border-[#0E4E7B] focus:outline-none dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#DEE4EA]"
                   />
                   <span className="text-xs text-[#626F86]">m</span>
                 </div>
@@ -993,7 +993,7 @@ export function TaskItem({
                     setManualHours('');
                     setManualMinutes('');
                   }}
-                  className="inline-flex items-center gap-1 rounded-[3px] border border-[#0C66E4] bg-[#E9F2FF] px-2.5 py-1 text-xs font-semibold text-[#0C66E4] hover:bg-[#CCE0FF] dark:border-[#579DFF] dark:bg-[#1C2B41] dark:text-[#579DFF]"
+                  className="inline-flex items-center gap-1 rounded-[3px] border border-[#0E4E7B] bg-[#EBF3F9] px-2.5 py-1 text-xs font-semibold text-[#0E4E7B] hover:bg-[#D6E7F5] dark:border-[#66B2E2] dark:bg-[#193A56] dark:text-[#66B2E2]"
                 >
                   <Plus className="h-3 w-3" aria-hidden="true" />
                   <span>Add Time</span>
@@ -1028,7 +1028,7 @@ export function TaskItem({
                 <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#DFE1E6] dark:bg-[#2C333A]">
                   <div
                     style={{ width: `${currentBlockPct}%` }}
-                    className="h-full bg-[#0C66E4] transition-all duration-300 dark:bg-[#579DFF]"
+                    className="h-full bg-[#0E4E7B] transition-all duration-300 dark:bg-[#66B2E2]"
                   />
                 </div>
               </div>
@@ -1136,7 +1136,7 @@ export function TaskItem({
                     key={item}
                     type="button"
                     onClick={() => appendSuggestion(item)}
-                    className="rounded-[3px] border border-[#DFE1E6] bg-white px-2 py-0.5 text-[11px] text-[#44546F] hover:border-[#0C66E4] hover:text-[#0C66E4] dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#9FADBC]"
+                    className="rounded-[3px] border border-[#DFE1E6] bg-white px-2 py-0.5 text-[11px] text-[#44546F] hover:border-[#0E4E7B] hover:text-[#0E4E7B] dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#9FADBC]"
                   >
                     + {item}
                   </button>
@@ -1158,7 +1158,7 @@ export function TaskItem({
                   ? 'Describe the alternative work you completed...'
                   : 'Explain why this task was skipped...'
               }
-              className="mt-2 w-full rounded-[4px] border border-[#DFE1E6] bg-white px-3 py-2 text-[13px] text-[#172B4D] placeholder:text-[#626F86] focus:border-[#0C66E4] focus:outline-none dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#DEE4EA]"
+              className="mt-2 w-full rounded-[4px] border border-[#DFE1E6] bg-white px-3 py-2 text-[13px] text-[#172B4D] placeholder:text-[#626F86] focus:border-[#0E4E7B] focus:outline-none dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#DEE4EA]"
             />
 
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">

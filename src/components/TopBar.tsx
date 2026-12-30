@@ -162,26 +162,26 @@ export function TopBar({
   const secondsUntilBreak = Math.max(0, workIntervalSeconds - cycleFocusSeconds);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#DFE1E6] bg-white/95 backdrop-blur-sm dark:border-[#2C333A] dark:bg-[#1D2125]/95">
+    <header className="sticky top-0 z-30 border-b border-[#DCE5EE] bg-white/95 backdrop-blur-sm dark:border-[#1E2E3F] dark:bg-[#17212B]/95">
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-3 pb-2 sm:px-6">
-        {/* Left Zone: Mobile Trigger + Jira Breadcrumb & Title */}
+        {/* Left Zone: Mobile Trigger + Breadcrumb & Title */}
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={onOpenMobileMenu}
             aria-label="Open navigation menu"
-            className="rounded-[4px] border border-[#DFE1E6] p-1.5 text-[#44546F] hover:bg-[#F1F2F4] lg:hidden dark:border-[#38414A] dark:text-[#9FADBC] dark:hover:bg-[#22272B]"
+            className="rounded-lg border border-[#DCE5EE] p-1.5 text-[#3B526B] hover:bg-[#EBF3F9] lg:hidden dark:border-[#2A3B4E] dark:text-[#A3B8CC] dark:hover:bg-[#1F2E3D]"
           >
             <Menu className="h-4 w-4" />
           </button>
 
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[11px] text-[#626F86] dark:text-[#8C9BAB]">
+            <div className="flex items-center gap-1.5 text-[11px] text-[#60758B] dark:text-[#8CA3B8]">
               <span>Workspace</span>
               <span aria-hidden="true">/</span>
               <span className="truncate">{formatFullDate(todayKey)}</span>
             </div>
-            <h1 className="font-display text-[18px] font-semibold leading-tight tracking-tight text-[#172B4D] dark:text-[#DEE4EA] whitespace-nowrap">
+            <h1 className="text-[18px] font-bold leading-tight tracking-tight text-[#12263A] dark:text-[#E6EDF5] whitespace-nowrap">
               {TAB_TITLES[activeTab]}
             </h1>
           </div>
@@ -591,15 +591,15 @@ export function TopBar({
             )}
           </div>
 
-            <button
+          <button
             type="button"
             onClick={onTogglePrivacyBlur}
             title={privacyBlur ? 'Show task titles & notes' : 'Blur sensitive tasks & notes'}
             aria-label={privacyBlur ? 'Disable screen privacy blur' : 'Enable screen privacy blur'}
-            className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               privacyBlur
-                ? 'border-[#0C66E4] bg-[#E9F2FF] text-[#0C66E4] dark:border-[#579DFF] dark:bg-[#1C2B41] dark:text-[#579DFF]'
-                : 'border-[#DFE1E6] bg-white text-[#44546F] hover:bg-[#F1F2F4] hover:text-[#172B4D] dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#9FADBC] dark:hover:bg-[#2C333A] dark:hover:text-[#DEE4EA]'
+                ? 'border-[#0E4E7B] bg-[#EBF3F9] text-[#0E4E7B] dark:border-[#4BA3D9] dark:bg-[#193A56] dark:text-[#7EC4EE]'
+                : 'border-[#DCE5EE] bg-white text-[#3B526B] hover:bg-[#EBF3F9]/70 hover:text-[#12263A] dark:border-[#2A3B4E] dark:bg-[#1E2B38] dark:text-[#A3B8CC] dark:hover:bg-[#243445] dark:hover:text-[#E6EDF5]'
             }`}
           >
             {privacyBlur ? (
@@ -616,7 +616,7 @@ export function TopBar({
               onClick={onLockWorkspace}
               title="Lock workspace with passcode"
               aria-label="Lock workspace"
-              className="inline-flex items-center gap-1 rounded-[4px] border border-[#DFE1E6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#44546F] transition-colors hover:bg-[#F1F2F4] hover:text-[#172B4D] dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#9FADBC] dark:hover:bg-[#2C333A] dark:hover:text-[#DEE4EA] whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#DCE5EE] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3B526B] transition-colors hover:bg-[#EBF3F9]/70 hover:text-[#12263A] dark:border-[#2A3B4E] dark:bg-[#1E2B38] dark:text-[#A3B8CC] dark:hover:bg-[#243445] dark:hover:text-[#E6EDF5] whitespace-nowrap shrink-0"
             >
               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden md:inline">Lock</span>
@@ -627,7 +627,7 @@ export function TopBar({
             type="button"
             onClick={onToggleTheme}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#DFE1E6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#44546F] transition-colors hover:bg-[#F1F2F4] hover:text-[#172B4D] dark:border-[#38414A] dark:bg-[#22272B] dark:text-[#9FADBC] dark:hover:bg-[#2C333A] dark:hover:text-[#DEE4EA] whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE5EE] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3B526B] transition-colors hover:bg-[#EBF3F9]/70 hover:text-[#12263A] dark:border-[#2A3B4E] dark:bg-[#1E2B38] dark:text-[#A3B8CC] dark:hover:bg-[#243445] dark:hover:text-[#E6EDF5] whitespace-nowrap shrink-0"
           >
             {theme === 'dark' ? (
               <>
@@ -636,7 +636,7 @@ export function TopBar({
               </>
             ) : (
               <>
-                <Moon className="h-3.5 w-3.5 text-[#44546F]" aria-hidden="true" />
+                <Moon className="h-3.5 w-3.5 text-[#3B526B]" aria-hidden="true" />
                 <span className="hidden sm:inline">Dark</span>
               </>
             )}
@@ -644,7 +644,7 @@ export function TopBar({
         </div>
       </div>
 
-      {/* Jira-style Horizontal Underlined View Tabs */}
+      {/* Horizontal Underlined View Tabs */}
       {onSelectTab && (
         <nav
           aria-label="Workspace tabs"
@@ -659,8 +659,8 @@ export function TopBar({
                 onClick={() => onSelectTab(tab.id)}
                 className={`relative whitespace-nowrap shrink-0 px-2.5 py-2 text-[13px] transition-colors ${
                   isActive
-                    ? 'font-semibold text-[#0C66E4] dark:text-[#579DFF]'
-                    : 'font-medium text-[#44546F] hover:text-[#172B4D] dark:text-[#9FADBC] dark:hover:text-[#DEE4EA]'
+                    ? 'font-semibold text-[#0E4E7B] dark:text-[#66B2E2]'
+                    : 'font-medium text-[#4F647A] hover:text-[#12263A] dark:text-[#96ACC1] dark:hover:text-[#E6EDF5]'
                 }`}
               >
                 {tab.label}
@@ -668,7 +668,7 @@ export function TopBar({
                   <motion.span
                     layoutId="topbar-tab-underline"
                     transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                    className="absolute inset-x-1 bottom-0 h-[2px] rounded-t-full bg-[#0C66E4] dark:bg-[#579DFF]"
+                    className="absolute inset-x-1 bottom-0 h-[2.5px] rounded-t-full bg-[#0E4E7B] dark:bg-[#66B2E2]"
                   />
                 )}
               </button>
