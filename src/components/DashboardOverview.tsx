@@ -547,8 +547,8 @@ export function DashboardOverview({
                   className="group text-left"
                 >
                   <div className="flex items-center gap-2">
-                    <ArrowDown className="h-5 w-5 text-[#E07A47]" aria-hidden="true" />
-                    <span className="text-[30px] font-bold leading-none tabular-nums text-[#12263A] transition-colors group-hover:text-[#E07A47] dark:text-white">
+                    <ArrowDown className="h-5 w-5 text-[#5A9BC2]" aria-hidden="true" />
+                    <span className="text-[30px] font-bold leading-none tabular-nums text-[#12263A] transition-colors group-hover:text-[#2A72A1] dark:text-white dark:group-hover:text-[#7EB2D4]">
                       {sumPending}
                     </span>
                   </div>
@@ -623,7 +623,7 @@ export function DashboardOverview({
                         isSelected
                           ? 'ring-1.5 ring-[#0E4E7B] bg-[#EBF3F9] font-bold text-[#0E4E7B] dark:bg-[#193A56] dark:text-white dark:ring-[#66B2E2]'
                           : hasEntry
-                          ? 'ring-1 ring-[#E07A47]/80 text-[#12263A] hover:bg-[#FDF2EC] dark:text-[#E6EDF5] dark:hover:bg-[#3A2820]'
+                          ? 'ring-1 ring-[#5A9BC2]/85 text-[#12263A] hover:bg-[#EBF3F9] dark:text-[#E6EDF5] dark:hover:bg-[#1E3A54]'
                           : isToday
                           ? 'font-bold text-[#0E4E7B] dark:text-[#66B2E2]'
                           : isFuture
@@ -668,9 +668,9 @@ export function DashboardOverview({
                         transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
                         className={`h-full rounded-full ${
                           item.tone === 'warm'
-                            ? 'bg-[#E07A47]'
+                            ? 'bg-[#2A72A1]'
                             : item.tone === 'mid'
-                            ? 'bg-[#7EB2D4]'
+                            ? 'bg-[#85B8D6]'
                             : 'bg-[#0E4E7B]'
                         }`}
                       />
@@ -709,7 +709,7 @@ export function DashboardOverview({
                         day: 'numeric',
                       })}{' '}
                       · <strong className="text-[#0E4E7B] dark:text-[#66B2E2]">{activeHoverNode.focusMins}m focus</strong> ·{' '}
-                      <strong className="text-[#E07A47]">{activeHoverNode.done} completed</strong>
+                      <strong className="text-[#2A72A1] dark:text-[#9BC4DF]">{activeHoverNode.done} completed</strong>
                     </p>
                   )}
                 </div>
@@ -791,7 +791,7 @@ export function DashboardOverview({
                       key={`done-${chartSpan}-${doneNodes.length}`}
                       d={doneLine}
                       fill="none"
-                      stroke="#E07A47"
+                      stroke="#5A9BC2"
                       strokeWidth="2"
                       strokeLinecap="round"
                       initial={{ pathLength: 0.25, opacity: 0.6 }}
@@ -839,7 +839,7 @@ export function DashboardOverview({
                             cy={dn.y}
                             r={isSelected ? 4.2 : 2.8}
                             fill="#FFFFFF"
-                            stroke="#E07A47"
+                            stroke="#5A9BC2"
                             strokeWidth="2"
                             className="dark:fill-[#1B2632]"
                           />
@@ -870,7 +870,7 @@ export function DashboardOverview({
                   <span>Focus Time</span>
                 </span>
                 <span className="inline-flex items-center gap-2">
-                  <span className="h-[2.5px] w-5 rounded-full bg-[#E07A47]" />
+                  <span className="h-[2.5px] w-5 rounded-full bg-[#5A9BC2]" />
                   <span>Completed Tasks</span>
                 </span>
               </div>
@@ -978,13 +978,13 @@ export function DashboardOverview({
                           <div style={{ width: `${pctDone}%` }} className="h-full bg-[#0E4E7B]" />
                         )}
                         {pctAlt > 0 && (
-                          <div style={{ width: `${pctAlt}%` }} className="h-full bg-[#3B82A6]" />
+                          <div style={{ width: `${pctAlt}%` }} className="h-full bg-[#2A72A1]" />
                         )}
                         {pctAdj > 0 && (
-                          <div style={{ width: `${pctAdj}%` }} className="h-full bg-[#7EB2D4]" />
+                          <div style={{ width: `${pctAdj}%` }} className="h-full bg-[#5A9BC2]" />
                         )}
                         {pctPend > 0 && (
-                          <div style={{ width: `${pctPend}%` }} className="h-full bg-[#E07A47]/80" />
+                          <div style={{ width: `${pctPend}%` }} className="h-full bg-[#B7D5E8] dark:bg-[#2F536E]" />
                         )}
                       </div>
                       <span className="w-6 shrink-0 text-right text-[11px] font-semibold tabular-nums text-[#3B526B] dark:text-[#B4C5D6]">
@@ -1000,13 +1000,13 @@ export function DashboardOverview({
                   <span className="h-2 w-2 rounded-xs bg-[#0E4E7B]" /> Done
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-xs bg-[#3B82A6]" /> Alt
+                  <span className="h-2 w-2 rounded-xs bg-[#2A72A1]" /> Alt
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-xs bg-[#7EB2D4]" /> Adjusted
+                  <span className="h-2 w-2 rounded-xs bg-[#5A9BC2]" /> Adjusted
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-xs bg-[#E07A47]" /> Pending
+                  <span className="h-2 w-2 rounded-xs bg-[#B7D5E8] dark:bg-[#2F536E]" /> Pending
                 </span>
               </div>
             </section>
@@ -1019,10 +1019,10 @@ export function DashboardOverview({
                 </h2>
                 <div className="flex items-center gap-3 text-[10px] font-medium text-[#60758B] dark:text-[#98AFC4]">
                   <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-xs bg-[#E07A47]" /> Done
+                    <span className="h-2 w-2 rounded-xs bg-[#2A72A1]" /> Done
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-xs bg-[#EEAC88]" /> Pending
+                    <span className="h-2 w-2 rounded-xs bg-[#9BC4DF]" /> Pending
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <span className="h-2 w-2 rounded-xs bg-[#0E4E7B]" /> Focus
@@ -1054,11 +1054,11 @@ export function DashboardOverview({
                       <div className="flex h-24 items-end gap-1">
                         <span
                           style={{ height: `${doneH}px` }}
-                          className="w-2 rounded-t-sm bg-[#E07A47] transition-all sm:w-2.5"
+                          className="w-2 rounded-t-sm bg-[#2A72A1] transition-all sm:w-2.5"
                         />
                         <span
                           style={{ height: `${pendH}px` }}
-                          className="w-2 rounded-t-sm bg-[#EEAC88] transition-all sm:w-2.5"
+                          className="w-2 rounded-t-sm bg-[#9BC4DF] transition-all sm:w-2.5 dark:bg-[#3A6584]"
                         />
                         <span
                           style={{ height: `${focusH}px` }}
@@ -1138,17 +1138,17 @@ export function DashboardOverview({
               <div>
                 <div className="mb-1 flex items-center justify-between text-[10px] font-medium text-[#60758B] dark:text-[#98AFC4]">
                   <span>Completion rhythm</span>
-                  <span className="tabular-nums text-[#E07A47]">{weekTotals.done} tasks</span>
+                  <span className="tabular-nums text-[#2A72A1] dark:text-[#9BC4DF]">{weekTotals.done} tasks</span>
                 </div>
                 <svg viewBox="0 0 212 50" className="h-12 w-full overflow-visible">
                   <defs>
-                    <linearGradient id="sparkCoral" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#E07A47" stopOpacity="0.45" />
-                      <stop offset="100%" stopColor="#E07A47" stopOpacity="0.06" />
+                    <linearGradient id="sparkOceanSoft" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#5A9BC2" stopOpacity="0.45" />
+                      <stop offset="100%" stopColor="#5A9BC2" stopOpacity="0.06" />
                     </linearGradient>
                   </defs>
-                  <path d={sparkDoneArea} fill="url(#sparkCoral)" />
-                  <path d={sparkDoneLine} fill="none" stroke="#E07A47" strokeWidth="1.8" strokeLinecap="round" />
+                  <path d={sparkDoneArea} fill="url(#sparkOceanSoft)" />
+                  <path d={sparkDoneLine} fill="none" stroke="#5A9BC2" strokeWidth="1.8" strokeLinecap="round" />
                 </svg>
               </div>
             </div>
@@ -1161,24 +1161,24 @@ export function DashboardOverview({
             </h2>
             <div className="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-[#EDF2F7] dark:bg-[#243445]">
               {lowCount > 0 && (
-                <div style={{ width: `${lowPct}%` }} className="h-full bg-[#0E4E7B]" />
+                <div style={{ width: `${lowPct}%` }} className="h-full bg-[#9BC4DF]" />
               )}
               {mediumCount > 0 && (
-                <div style={{ width: `${medPct}%` }} className="h-full bg-[#7EB2D4]" />
+                <div style={{ width: `${medPct}%` }} className="h-full bg-[#4F93BD]" />
               )}
               {highCount > 0 && (
-                <div style={{ width: `${highPct}%` }} className="h-full bg-[#E07A47]" />
+                <div style={{ width: `${highPct}%` }} className="h-full bg-[#0E4E7B]" />
               )}
             </div>
             <div className="mt-2.5 flex items-center justify-between text-[11px] text-[#60758B] dark:text-[#98AFC4]">
               <span className="inline-flex items-center gap-1.5 tabular-nums">
-                <span className="h-2 w-2 rounded-xs bg-[#0E4E7B]" /> Low ({lowCount})
+                <span className="h-2 w-2 rounded-xs bg-[#9BC4DF]" /> Low ({lowCount})
               </span>
               <span className="inline-flex items-center gap-1.5 tabular-nums">
-                <span className="h-2 w-2 rounded-xs bg-[#7EB2D4]" /> Med ({mediumCount})
+                <span className="h-2 w-2 rounded-xs bg-[#4F93BD]" /> Med ({mediumCount})
               </span>
               <span className="inline-flex items-center gap-1.5 tabular-nums">
-                <span className="h-2 w-2 rounded-xs bg-[#E07A47]" /> High ({highCount})
+                <span className="h-2 w-2 rounded-xs bg-[#0E4E7B]" /> High ({highCount})
               </span>
             </div>
           </section>
@@ -1224,7 +1224,7 @@ export function DashboardOverview({
                       <path
                         d={buildArcPath(70, 70, 50, doneDeg, 360)}
                         fill="none"
-                        stroke="#E07A47"
+                        stroke="#85B8D6"
                         strokeWidth="16"
                       />
                     )}
@@ -1259,7 +1259,7 @@ export function DashboardOverview({
                 </span>
                 <span className="text-[10px] text-[#7D90A4]">done</span>
                 <div className="my-1 h-px w-8 bg-[#DCE5EE] dark:bg-[#2A3B4E]" />
-                <span className="text-xs font-bold tabular-nums text-[#E07A47]">
+                <span className="text-xs font-bold tabular-nums text-[#4F93BD] dark:text-[#9BC4DF]">
                   {donutRemPct}%
                 </span>
                 <span className="text-[10px] text-[#7D90A4]">left</span>
@@ -1270,7 +1270,7 @@ export function DashboardOverview({
               <span className="tabular-nums font-medium text-[#0E4E7B] dark:text-[#66B2E2]">
                 {donutDone} completed
               </span>
-              <span className="tabular-nums font-medium text-[#E07A47]">
+              <span className="tabular-nums font-medium text-[#4F93BD] dark:text-[#9BC4DF]">
                 {donutRem} remaining
               </span>
             </div>

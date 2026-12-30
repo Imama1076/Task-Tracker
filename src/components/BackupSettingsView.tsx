@@ -186,7 +186,7 @@ export function BackupSettingsView({
 
   return (
     <div className="space-y-7">
-      <section className="rounded-2xl border border-[#135D90]/40 bg-gradient-to-r from-[#06080D] via-[#0E4E7B] to-[#135D90] px-6 py-5 text-white shadow-sm">
+      <section className="rounded-2xl border border-[#0E4E7B]/25 bg-gradient-to-r from-[#0A3A5C] via-[#0E4E7B] to-[#1C6CA1] px-6 py-5 text-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="font-display text-lg font-bold tracking-tight text-white">
@@ -199,7 +199,7 @@ export function BackupSettingsView({
           <button
             type="button"
             onClick={handleDownloadBackup}
-            className="inline-flex items-center gap-2 rounded-lg bg-amber-400 px-4 py-2 text-xs font-bold text-[#06080D] transition-colors hover:bg-amber-300 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-[#0E4E7B] transition-colors hover:bg-[#EBF3F9] whitespace-nowrap shrink-0"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Export JSON Backup</span>

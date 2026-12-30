@@ -4682,7 +4682,7 @@ export default function App() {
 
               {activeTab === 'notes' && (
                 <div className="w-full space-y-7">
-                  <section className="rounded-2xl border border-[#135D90]/40 bg-gradient-to-r from-[#06080D] via-[#0E4E7B] to-[#135D90] px-6 py-5 text-white shadow-sm">
+                  <section className="rounded-2xl border border-[#0E4E7B]/25 bg-gradient-to-r from-[#0A3A5C] via-[#0E4E7B] to-[#1C6CA1] px-6 py-5 text-white shadow-sm">
                     <div className="flex flex-wrap items-center justify-between gap-4">
                       <div>
                         <h2 className="font-display text-lg font-bold tracking-tight text-white">

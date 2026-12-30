@@ -53,7 +53,7 @@ export function DaySummaryRail({
   return (
     <aside
       aria-label="Full day summary panel"
-      className="w-full shrink-0 border-t border-slate-200/80 bg-[#EBEEF2] p-5 lg:w-[295px] xl:w-[320px] lg:border-t-0 lg:border-l dark:border-slate-800 dark:bg-slate-900/90"
+      className="w-full shrink-0 border-t border-[#DCE5EE] bg-[#F4F8FB] p-5 lg:w-[295px] xl:w-[320px] lg:border-t-0 lg:border-l dark:border-[#1E2E3F] dark:bg-[#16202B]"
     >
       <div className="space-y-6">
         {/* Top Day Summary Header + Circular Progress Ring */}
@@ -150,7 +150,7 @@ export function DaySummaryRail({
             <motion.div
               whileHover={{ y: -2 }}
               transition={{ duration: 0.18 }}
-              className="relative flex h-40 flex-col justify-between overflow-hidden rounded-2xl bg-[#D8DDE3] p-3.5 dark:bg-slate-800"
+              className="relative flex h-40 flex-col justify-between overflow-hidden rounded-2xl bg-[#E4ECF3] p-3.5 dark:bg-[#1F2F40]"
             >
               <motion.div
                 initial={false}
@@ -196,7 +196,7 @@ export function DaySummaryRail({
             <motion.div
               whileHover={{ y: -2 }}
               transition={{ duration: 0.18 }}
-              className="relative flex h-40 flex-col justify-between overflow-hidden rounded-2xl bg-[#D8DDE3] p-3.5 dark:bg-slate-800"
+              className="relative flex h-40 flex-col justify-between overflow-hidden rounded-2xl bg-[#E4ECF3] p-3.5 dark:bg-[#1F2F40]"
             >
               <motion.div
                 initial={false}

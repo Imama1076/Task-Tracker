@@ -161,7 +161,7 @@ export function DayOverridesView({
   return (
     <div className="space-y-7">
       {/* Themed Header & Date Selector */}
-      <section className="rounded-2xl border border-[#135D90]/40 bg-gradient-to-r from-[#06080D] via-[#0E4E7B] to-[#135D90] px-6 py-5 text-white shadow-sm">
+      <section className="rounded-2xl border border-[#0E4E7B]/25 bg-gradient-to-r from-[#0A3A5C] via-[#0E4E7B] to-[#1C6CA1] px-6 py-5 text-white shadow-sm">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h2 className="font-display text-lg font-bold tracking-tight text-white">
@@ -190,7 +190,7 @@ export function DayOverridesView({
                 onClick={() => setSelectedDate(todayKey)}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                   selectedDate === todayKey
-                    ? 'bg-amber-400 font-semibold text-[#06080D] shadow-xs'
+                    ? 'bg-white font-semibold text-[#0E4E7B] shadow-xs'
                     : 'text-sky-100 hover:bg-white/15 hover:text-white'
                 }`}
               >

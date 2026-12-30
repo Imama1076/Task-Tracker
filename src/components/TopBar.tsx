@@ -581,7 +581,7 @@ export function TopBar({
                       onStartBreakNow();
                       setPopoverMode('none');
                     }}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-3 py-2 text-xs font-bold text-[#06080D] transition-colors hover:bg-amber-400"
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#0E4E7B] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#135D90]"
                   >
                     <Coffee className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Take {breakDurationMinutes}m Break Now</span>

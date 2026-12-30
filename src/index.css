@@ -7,10 +7,11 @@
   --font-mono: 'Public Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --color-brand: #0E4E7B;
   --color-brand-hover: #135D90;
-  --color-brand-mid: #3B82A6;
-  --color-brand-light: #7EB2D4;
+  --color-brand-mid: #2A72A1;
+  --color-brand-soft-mid: #5A9BC2;
+  --color-brand-light: #9BC4DF;
   --color-brand-soft: #EBF3F9;
-  --color-accent-warm: #E07A47;
+  --color-brand-dark: #0A3A5C;
 }
 
 @layer base {
