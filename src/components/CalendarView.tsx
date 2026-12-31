@@ -505,24 +505,32 @@ export function CalendarView({
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-wrap items-center gap-4 text-[11px] font-medium text-[#4F647A] dark:text-[#98AFC4]">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-[3px] bg-[#0E4E7B]" aria-hidden="true" />
-          Goal Span
+          <span className="h-2.5 w-5 rounded-[3px] bg-[#0E4E7B]" aria-hidden="true" />
+          Goal Timeline
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-[3px] bg-[#C2543B]" aria-hidden="true" />
-          High Priority
+          <span className="h-2.5 w-2.5 rounded-full bg-[#2E7D60]" aria-hidden="true" />
+          80%+ Done
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-[3px] bg-[#C4841D]" aria-hidden="true" />
-          Medium
+          <span className="h-2.5 w-2.5 rounded-full bg-[#0E4E7B]" aria-hidden="true" />
+          40–79% Done
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-[3px] bg-[#2E7D60]" aria-hidden="true" />
-          Completed
+          <span className="h-2.5 w-2.5 rounded-full bg-[#C4841D]" aria-hidden="true" />
+          Under 40%
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-[3px] bg-[#7D5368]" aria-hidden="true" />
-          Day Override
+          <span className="h-2.5 w-2.5 rounded-full bg-[#C2543B]" aria-hidden="true" />
+          Missed
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#7D5368]" aria-hidden="true" />
+          Override
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#3B7A9E]" aria-hidden="true" />
+          Note
         </span>
       </div>
 
@@ -630,7 +638,7 @@ export function CalendarView({
                 const weekDateKeys = week.map((c) => c.dateKey);
                 const goalSpans = buildGoalSpansForWeek(weekDateKeys, goals);
                 const maxLane = goalSpans.reduce((m, s) => Math.max(m, s.lane), -1);
-                const visibleLanes = Math.min(3, maxLane + 1);
+                const visibleLanes = Math.min(5, maxLane + 1);
                 const laneCount = Math.max(0, visibleLanes);
 
                 return (
@@ -640,17 +648,38 @@ export function CalendarView({
                       wIdx > 0 ? 'border-t border-[#DCE5EE] dark:border-[#2A3B4E]' : ''
                     }`}
                   >
-                    {/* Top Background Day Cells & Numbers */}
+                    {/* Day Cells: clean daily status mark + spanning Goal lines only */}
                     {week.map((cell, cIdx) => {
                       const info = getDayData(cell.dateKey);
                       const isSelected = cell.dateKey === selectedDateKey;
                       const fullOv = fullDayOverridesByDate?.[cell.dateKey];
-                      const eventItems = info.items.filter(
-                        (it) => it.isOneOff || it.priority === 'high' || it.status === 'completed'
-                      );
-                      const displayItems = eventItems.length > 0 ? eventItems : info.items;
-                      const maxChips = laneCount >= 2 ? 1 : 2;
-                      const overflowCount = Math.max(0, displayItems.length - maxChips);
+                      const hasPastTasks = !info.isFuture && info.totalTasks > 0;
+                      const isMissed = !info.isToday && hasPastTasks && info.doneCount === 0;
+                      const isPartialLow = hasPastTasks && !isMissed && info.rate < 40;
+                      const isMid = hasPastTasks && info.rate >= 40 && info.rate < 80;
+                      const isStrong = hasPastTasks && info.rate >= 80;
+
+                      const statusColor = isStrong
+                        ? '#2E7D60'
+                        : isMid
+                        ? '#0E4E7B'
+                        : isMissed
+                        ? '#C2543B'
+                        : isPartialLow
+                        ? '#C4841D'
+                        : undefined;
+
+                      const statusTintClass = isSelected
+                        ? 'bg-[#EBF3F9]/85 ring-1 ring-inset ring-[#0E4E7B] dark:bg-[#193A56]/60 dark:ring-[#66B2E2]'
+                        : !cell.inMonth
+                        ? 'bg-[#F8FAFC]/70 text-[#98AFC4] dark:bg-[#141E28]/60'
+                        : isStrong
+                        ? 'bg-[#F1F8F4] hover:bg-[#E7F3EC] dark:bg-[#192A23] dark:hover:bg-[#1F352C]'
+                        : isMissed
+                        ? 'bg-[#FBF3F1] hover:bg-[#F6E8E5] dark:bg-[#2C1E1B] dark:hover:bg-[#362420]'
+                        : isPartialLow
+                        ? 'bg-[#FBF7EE] hover:bg-[#F6EEDF] dark:bg-[#2B2519] dark:hover:bg-[#342C1E]'
+                        : 'bg-white hover:bg-[#F8FAFC] dark:bg-[#1B2632] dark:hover:bg-[#202E3C]';
 
                       return (
                         <button
@@ -661,38 +690,36 @@ export function CalendarView({
                             if (!cell.inMonth) syncMonthFromKey(cell.dateKey);
                           }}
                           style={{
-                            minHeight: `${Math.max(106, 68 + laneCount * 24 + (fullOv ? 22 : 0))}px`,
+                            minHeight: `${Math.max(96, 62 + laneCount * 22)}px`,
                           }}
                           className={`relative flex flex-col justify-between p-1.5 text-left transition-colors ${
                             cIdx > 0 ? 'border-l border-[#DCE5EE] dark:border-[#2A3B4E]' : ''
-                          } ${
-                            isSelected
-                              ? 'bg-[#EBF3F9]/80 ring-1 ring-inset ring-[#0E4E7B] dark:bg-[#193A56]/55 dark:ring-[#66B2E2]'
-                              : cell.inMonth
-                              ? 'bg-white hover:bg-[#F8FAFC] dark:bg-[#1B2632] dark:hover:bg-[#202E3C]'
-                              : 'bg-[#F8FAFC]/70 text-[#98AFC4] dark:bg-[#141E28]/60'
-                          }`}
+                          } ${statusTintClass}`}
                         >
-                          {/* Top row: Completion indicator (left) + Day Number (right) */}
+                          {/* Top row: subtle status/note/override dots (left) + Day Number (right) */}
                           <div className="flex w-full items-center justify-between gap-1">
                             <div className="flex items-center gap-1">
-                              {!info.isFuture && info.totalTasks > 0 && (
+                              {statusColor && (
                                 <span
-                                  className={`text-[10px] font-semibold tabular-nums ${
-                                    info.rate >= 80
-                                      ? 'text-[#2E7D60] dark:text-[#6CC4A2]'
-                                      : info.rate >= 40
-                                      ? 'text-[#0E4E7B] dark:text-[#66B2E2]'
-                                      : 'text-[#C4841D] dark:text-[#E6B862]'
-                                  }`}
-                                >
-                                  {info.doneCount}/{info.totalTasks}
-                                </span>
+                                  title={
+                                    isMissed
+                                      ? `Missed (0/${info.totalTasks})`
+                                      : `${info.doneCount}/${info.totalTasks} done (${info.rate}%)`
+                                  }
+                                  style={{ backgroundColor: statusColor }}
+                                  className="h-2 w-2 rounded-full"
+                                />
+                              )}
+                              {fullOv && (
+                                <span
+                                  title={`Day Override: ${fullOv.content}`}
+                                  className="h-2 w-2 rounded-full bg-[#7D5368]"
+                                />
                               )}
                               {info.hasNote && (
                                 <span
                                   title="Notes saved"
-                                  className="h-1.5 w-1.5 rounded-full bg-[#3B7A9E]"
+                                  className="h-2 w-2 rounded-full bg-[#3B7A9E]"
                                 />
                               )}
                             </div>
@@ -710,51 +737,45 @@ export function CalendarView({
                             </span>
                           </div>
 
-                          {/* Spacer reserving space for horizontal spanning goal bars */}
+                          {/* Spacer reserving room strictly for horizontal spanning Goal lines */}
                           {laneCount > 0 && <div style={{ height: `${laneCount * 22 + 4}px` }} />}
 
-                          {/* Single-day override + task event bars */}
-                          <div className="mt-1 w-full space-y-1">
-                            {fullOv && (
-                              <div
-                                title={`Override: ${fullOv.content}`}
-                                className={`flex items-center gap-1 rounded-[4px] bg-[#7D5368] px-1.5 py-0.5 text-[10px] font-semibold text-white ${
-                                  privacyBlur ? 'blur-[3px] select-none' : ''
-                                }`}
-                              >
-                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white/80" />
-                                <span className="truncate">{fullOv.content}</span>
+                          {/* Bottom daily completion / missed mark (no task bars cluttering the cell) */}
+                          <div className="mt-1 w-full">
+                            {hasPastTasks && (
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between gap-1 text-[10px] font-semibold tabular-nums">
+                                  <span style={{ color: statusColor }}>
+                                    {isMissed ? 'Missed' : `${info.doneCount}/${info.totalTasks}`}
+                                  </span>
+                                  {info.focusSeconds > 0 && (
+                                    <span className="truncate font-medium text-[#60758B] dark:text-[#8CA3B8]">
+                                      {formatShortHoursMinutes(info.focusSeconds)}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/8 dark:bg-white/10">
+                                  <div
+                                    style={{
+                                      width: `${isMissed ? 100 : Math.min(100, info.rate)}%`,
+                                      backgroundColor: statusColor,
+                                      opacity: isMissed ? 0.55 : 1,
+                                    }}
+                                    className="h-full rounded-full"
+                                  />
+                                </div>
                               </div>
                             )}
 
-                            {displayItems.slice(0, maxChips).map((it) => {
-                              const barBg =
-                                it.status === 'completed' || it.status === 'alternative'
-                                  ? '#2E7D60'
-                                  : PRIORITY_COLORS[it.priority].hex;
-                              return (
-                                <div
-                                  key={it.id}
-                                  style={{ backgroundColor: barBg }}
-                                  className={`flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] font-medium text-white ${
-                                    privacyBlur ? 'blur-[3px] select-none' : ''
-                                  }`}
-                                >
-                                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white/80" />
-                                  <span
-                                    className={`truncate ${
-                                      it.status === 'completed' ? 'line-through opacity-85' : ''
-                                    }`}
-                                  >
-                                    {it.title}
-                                  </span>
-                                </div>
-                              );
-                            })}
+                            {!hasPastTasks && !info.isFuture && info.focusSeconds > 0 && (
+                              <p className="text-[10px] font-semibold tabular-nums text-[#0E4E7B] dark:text-[#66B2E2]">
+                                {formatShortHoursMinutes(info.focusSeconds)}
+                              </p>
+                            )}
 
-                            {overflowCount > 0 && (
-                              <p className="pl-1 text-[10px] font-semibold text-[#60758B] dark:text-[#8CA3B8]">
-                                +{overflowCount} more
+                            {info.isFuture && info.scheduledOneOffCount > 0 && (
+                              <p className="text-[10px] font-medium text-[#60758B] dark:text-[#8CA3B8]">
+                                {info.scheduledOneOffCount} planned
                               </p>
                             )}
                           </div>
@@ -762,14 +783,14 @@ export function CalendarView({
                       );
                     })}
 
-                    {/* Spanning Horizontal Goal Bars Overlay */}
+                    {/* Spanning Horizontal Goal Lines Overlay (ONLY Goals) */}
                     {laneCount > 0 && (
                       <div
-                        className="pointer-events-none absolute inset-x-0 top-[30px] grid grid-cols-7 gap-y-[3px]"
+                        className="pointer-events-none absolute inset-x-0 top-[31px] grid grid-cols-7 gap-y-[3px]"
                         aria-hidden="false"
                       >
                         {goalSpans
-                          .filter((seg) => seg.lane < 3)
+                          .filter((seg) => seg.lane < 5)
                           .map((seg) => (
                             <button
                               key={`${seg.goal.id}-w${wIdx}`}
@@ -886,33 +907,74 @@ export function CalendarView({
                       } ${isSelected ? 'bg-[#EBF3F9]/45 dark:bg-[#193A56]/25' : ''}`}
                     >
                       {fullOv && (
-                        <div className="rounded-[4px] bg-[#7D5368] px-1.5 py-1 text-[10px] font-semibold text-white">
-                          {fullOv.content}
+                        <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#7D5368] dark:text-[#C89AB1]">
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#7D5368]" />
+                          <span className="truncate">{fullOv.content}</span>
+                        </div>
+                      )}
+                      {!info.isFuture && info.totalTasks > 0 && (
+                        <div className="mb-1.5 space-y-1">
+                          <span
+                            className={`text-[10px] font-bold tabular-nums ${
+                              info.rate >= 80
+                                ? 'text-[#2E7D60] dark:text-[#6CC4A2]'
+                                : info.rate >= 40
+                                ? 'text-[#0E4E7B] dark:text-[#66B2E2]'
+                                : !info.isToday && info.doneCount === 0
+                                ? 'text-[#C2543B] dark:text-[#E5927D]'
+                                : 'text-[#C4841D] dark:text-[#E6B862]'
+                            }`}
+                          >
+                            {!info.isToday && info.doneCount === 0
+                              ? 'Missed'
+                              : `${info.doneCount}/${info.totalTasks} done`}
+                          </span>
+                          <div className="h-1 w-full overflow-hidden rounded-full bg-[#EDF2F7] dark:bg-[#243445]">
+                            <div
+                              style={{
+                                width: `${!info.isToday && info.doneCount === 0 ? 100 : Math.min(100, info.rate)}%`,
+                                backgroundColor:
+                                  info.rate >= 80
+                                    ? '#2E7D60'
+                                    : info.rate >= 40
+                                    ? '#0E4E7B'
+                                    : !info.isToday && info.doneCount === 0
+                                    ? '#C2543B'
+                                    : '#C4841D',
+                              }}
+                              className="h-full rounded-full"
+                            />
+                          </div>
                         </div>
                       )}
                       {info.items.length === 0 ? (
                         <p className="pt-2 text-center text-[10px] text-[#98AFC4]">—</p>
                       ) : (
                         info.items.map((it) => {
-                          const barBg =
+                          const dotBg =
                             it.status === 'completed' || it.status === 'alternative'
                               ? '#2E7D60'
+                              : it.status === 'skipped'
+                              ? '#C2543B'
                               : PRIORITY_COLORS[it.priority].hex;
                           return (
                             <div
                               key={it.id}
-                              style={{ backgroundColor: barBg }}
-                              className={`rounded-[4px] px-1.5 py-1 text-[10px] font-medium text-white ${
+                              className={`flex items-center gap-1.5 text-[10px] text-[#3B526B] dark:text-[#C5D4E2] ${
                                 privacyBlur ? 'blur-[3px] select-none' : ''
                               }`}
                             >
-                              <p
+                              <span
+                                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: dotBg }}
+                              />
+                              <span
                                 className={`truncate ${
-                                  it.status === 'completed' ? 'line-through opacity-80' : ''
+                                  it.status === 'completed' ? 'line-through opacity-60' : ''
                                 }`}
                               >
                                 {it.title}
-                              </p>
+                              </span>
                             </div>
                           );
                         })
