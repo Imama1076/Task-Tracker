@@ -312,6 +312,67 @@ export function BackupSettingsView({
             </button>
           </div>
 
+          <div className="space-y-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                  Mandatory daily goal check-in
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Prompts you when tasks finish, at end of day, and on the next day if active goals were not logged.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={state.settings.goalCheckInEnabled}
+                onClick={() =>
+                  onUpdateSettings({
+                    goalCheckInEnabled: !state.settings.goalCheckInEnabled,
+                  })
+                }
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                  state.settings.goalCheckInEnabled
+                    ? 'bg-[#0E4E7B]'
+                    : 'bg-slate-300 dark:bg-slate-700'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                    state.settings.goalCheckInEnabled ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {state.settings.goalCheckInEnabled && (
+              <div className="flex items-center justify-between gap-4 pl-1">
+                <label
+                  htmlFor="goal-checkin-hour"
+                  className="text-xs font-medium text-slate-600 dark:text-slate-300"
+                >
+                  End-of-day reminder time
+                </label>
+                <select
+                  id="goal-checkin-hour"
+                  value={state.settings.goalCheckInReminderHour}
+                  onChange={(e) =>
+                    onUpdateSettings({ goalCheckInReminderHour: Number(e.target.value) })
+                  }
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs tabular-nums text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                >
+                  <option value={16}>4:00 PM</option>
+                  <option value={17}>5:00 PM</option>
+                  <option value={18}>6:00 PM</option>
+                  <option value={19}>7:00 PM</option>
+                  <option value={20}>8:00 PM</option>
+                  <option value={21}>9:00 PM</option>
+                  <option value={22}>10:00 PM</option>
+                </select>
+              </div>
+            )}
+          </div>
+
           <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-4 dark:border-slate-800">
             <div>
               <p className="text-sm font-medium text-slate-900 dark:text-slate-100">

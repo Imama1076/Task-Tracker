@@ -30,6 +30,7 @@ import {
   shiftWeekStartKey,
 } from '../utils/date';
 import { CommentsThread } from './CommentsThread';
+import { getGoalAccent } from '../utils/colors';
 
 interface WeeklyGoalsViewProps {
   currentWeekStart: string;
@@ -805,14 +806,19 @@ export function WeeklyGoalsView({
                           initial={false}
                           animate={{ width: `${pct}%` }}
                           transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                          style={
+                            !isAchieved && !isAlt && !isMissed
+                              ? { backgroundColor: getGoalAccent(goal.id).hex }
+                              : undefined
+                          }
                           className={`h-full ${
                             isAchieved
-                              ? 'bg-emerald-600'
+                              ? 'bg-[#2E7D60]'
                               : isAlt
-                              ? 'bg-cyan-500'
+                              ? 'bg-[#3A6E7A]'
                               : isMissed
-                              ? 'bg-amber-500'
-                              : 'bg-[#0E4E7B]'
+                              ? 'bg-[#C4841D]'
+                              : ''
                           }`}
                         />
                       </div>

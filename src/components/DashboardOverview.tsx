@@ -22,6 +22,7 @@ import {
   shiftDateKey,
 } from '../utils/date';
 import { formatShortHoursMinutes } from '../utils/storage';
+import { CHART_COLORS, getGoalAccent, PRIORITY_COLORS } from '../utils/colors';
 
 interface DashboardOverviewProps {
   todayKey: string;
@@ -381,8 +382,8 @@ export function DashboardOverview({
             >
               <div>
                 <div className="flex items-center gap-2">
-                  <ArrowUp className="h-5 w-5 text-[#0E4E7B] dark:text-[#66B2E2]" aria-hidden="true" />
-                  <span className="text-[30px] font-bold leading-none tabular-nums text-[#12263A] transition-colors group-hover:text-[#0E4E7B] dark:text-white">
+                  <ArrowUp className="h-5 w-5 text-[#2E7D60] dark:text-[#4FA886]" aria-hidden="true" />
+                  <span className="text-[30px] font-bold leading-none tabular-nums text-[#12263A] transition-colors group-hover:text-[#2E7D60] dark:text-white">
                     {sumDone}
                   </span>
                 </div>
@@ -403,8 +404,8 @@ export function DashboardOverview({
               className="group text-left"
             >
               <div className="flex items-center gap-2">
-                <ArrowDown className="h-5 w-5 text-[#5A9BC2]" aria-hidden="true" />
-                <span className="text-[30px] font-bold leading-none tabular-nums text-[#12263A] transition-colors group-hover:text-[#2A72A1] dark:text-white">
+                <ArrowDown className="h-5 w-5 text-[#C4841D] dark:text-[#DA9F3C]" aria-hidden="true" />
+                <span className="text-[30px] font-bold leading-none tabular-nums text-[#12263A] transition-colors group-hover:text-[#C4841D] dark:text-white">
                   {sumPending}
                 </span>
               </div>
@@ -518,11 +519,12 @@ export function DashboardOverview({
             </div>
           ) : (
             <div className="mt-4 space-y-4">
-              {activeGoals.map((g, i) => {
+              {activeGoals.map((g) => {
                 const pct =
                   g.targetCount > 0
                     ? Math.min(100, Math.round((g.currentCount / g.targetCount) * 100))
                     : 0;
+                const accent = getGoalAccent(g.id);
                 return (
                   <button
                     key={g.id}
@@ -535,18 +537,24 @@ export function DashboardOverview({
                         initial={false}
                         animate={{ width: `${Math.max(pct > 0 ? 6 : 0, pct)}%` }}
                         transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-                        className={`h-full rounded-full ${
-                          i === 0 ? 'bg-[#0E4E7B]' : i === 1 ? 'bg-[#2A72A1]' : 'bg-[#5A9BC2]'
-                        }`}
+                        style={{ backgroundColor: accent.hex }}
+                        className="h-full rounded-full"
                       />
                     </div>
                     <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
-                      <span
-                        className={`truncate text-[#60758B] group-hover:text-[#12263A] dark:text-[#98AFC4] dark:group-hover:text-white ${
-                          privacyBlur ? 'blur-[4px] select-none' : ''
-                        }`}
-                      >
-                        {g.title}
+                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: accent.hex }}
+                          aria-hidden="true"
+                        />
+                        <span
+                          className={`truncate text-[#60758B] group-hover:text-[#12263A] dark:text-[#98AFC4] dark:group-hover:text-white ${
+                            privacyBlur ? 'blur-[4px] select-none' : ''
+                          }`}
+                        >
+                          {g.title}
+                        </span>
                       </span>
                       <span className="shrink-0 font-semibold tabular-nums text-[#12263A] dark:text-[#E6EDF5]">
                         {g.currentCount}/{g.targetCount}
@@ -575,7 +583,7 @@ export function DashboardOverview({
                     day: 'numeric',
                   })}{' '}
                   · <strong className="text-[#0E4E7B] dark:text-[#66B2E2]">{activeHoverNode.focusMins}m</strong> ·{' '}
-                  <strong className="text-[#2A72A1] dark:text-[#9BC4DF]">{activeHoverNode.done} done</strong>
+                  <strong className="text-[#2E7D60] dark:text-[#6CC4A2]">{activeHoverNode.done} done</strong>
                 </p>
               )}
             </div>
@@ -657,7 +665,7 @@ export function DashboardOverview({
                   key={`done-${chartSpan}-${doneNodes.length}`}
                   d={doneLine}
                   fill="none"
-                  stroke="#5A9BC2"
+                  stroke={CHART_COLORS.completed}
                   strokeWidth="2"
                   strokeLinecap="round"
                   initial={{ pathLength: 0.25, opacity: 0.6 }}
@@ -705,7 +713,7 @@ export function DashboardOverview({
                         cy={dn.y}
                         r={isSelected ? 4.2 : 2.8}
                         fill="#FFFFFF"
-                        stroke="#5A9BC2"
+                        stroke={CHART_COLORS.completed}
                         strokeWidth="2"
                         className="dark:fill-[#1B2632]"
                       />
@@ -736,7 +744,7 @@ export function DashboardOverview({
               <span>Focus Time</span>
             </span>
             <span className="inline-flex items-center gap-2">
-              <span className="h-[2.5px] w-5 rounded-full bg-[#5A9BC2]" />
+              <span className="h-[2.5px] w-5 rounded-full bg-[#2E7D60]" />
               <span>Completed</span>
             </span>
           </div>
@@ -812,10 +820,10 @@ export function DashboardOverview({
             </h2>
             <div className="flex items-center gap-3 text-[10px] font-medium text-[#60758B] dark:text-[#98AFC4]">
               <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-xs bg-[#2A72A1]" /> Done
+                <span className="h-2 w-2 rounded-xs bg-[#2E7D60]" /> Done
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-xs bg-[#9BC4DF]" /> Pending
+                <span className="h-2 w-2 rounded-xs bg-[#CF963A]" /> Pending
               </span>
               <span className="inline-flex items-center gap-1">
                 <span className="h-2 w-2 rounded-xs bg-[#0E4E7B]" /> Focus
@@ -840,8 +848,8 @@ export function DashboardOverview({
                   }`}
                 >
                   <div className="flex h-24 items-end gap-1">
-                    <span style={{ height: `${doneH}px` }} className="w-2 rounded-t-sm bg-[#2A72A1] sm:w-2.5" />
-                    <span style={{ height: `${pendH}px` }} className="w-2 rounded-t-sm bg-[#9BC4DF] sm:w-2.5 dark:bg-[#3A6584]" />
+                    <span style={{ height: `${doneH}px` }} className="w-2 rounded-t-sm bg-[#2E7D60] sm:w-2.5 dark:bg-[#4FA886]" />
+                    <span style={{ height: `${pendH}px` }} className="w-2 rounded-t-sm bg-[#CF963A] sm:w-2.5 dark:bg-[#D4A448]" />
                     <span style={{ height: `${focusH}px` }} className="w-2 rounded-t-sm bg-[#0E4E7B] sm:w-2.5 dark:bg-[#5BA8D8]" />
                   </div>
                   <span
@@ -863,19 +871,19 @@ export function DashboardOverview({
               Priority Split
             </h2>
             <div className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-[#EDF2F7] dark:bg-[#243445]">
-              {lowCount > 0 && <div style={{ width: `${lowPct}%` }} className="h-full bg-[#9BC4DF]" />}
-              {mediumCount > 0 && <div style={{ width: `${medPct}%` }} className="h-full bg-[#4F93BD]" />}
-              {highCount > 0 && <div style={{ width: `${highPct}%` }} className="h-full bg-[#0E4E7B]" />}
+              {lowCount > 0 && <div style={{ width: `${lowPct}%`, backgroundColor: PRIORITY_COLORS.low.hex }} className="h-full" />}
+              {mediumCount > 0 && <div style={{ width: `${medPct}%`, backgroundColor: PRIORITY_COLORS.medium.hex }} className="h-full" />}
+              {highCount > 0 && <div style={{ width: `${highPct}%`, backgroundColor: PRIORITY_COLORS.high.hex }} className="h-full" />}
             </div>
             <div className="mt-2 flex items-center justify-between text-[11px] text-[#60758B] dark:text-[#98AFC4]">
               <span className="inline-flex items-center gap-1.5 tabular-nums">
-                <span className="h-2 w-2 rounded-xs bg-[#9BC4DF]" /> Low ({lowCount})
+                <span className="h-2 w-2 rounded-xs" style={{ backgroundColor: PRIORITY_COLORS.low.hex }} /> Low ({lowCount})
               </span>
               <span className="inline-flex items-center gap-1.5 tabular-nums">
-                <span className="h-2 w-2 rounded-xs bg-[#4F93BD]" /> Med ({mediumCount})
+                <span className="h-2 w-2 rounded-xs" style={{ backgroundColor: PRIORITY_COLORS.medium.hex }} /> Med ({mediumCount})
               </span>
               <span className="inline-flex items-center gap-1.5 tabular-nums">
-                <span className="h-2 w-2 rounded-xs bg-[#0E4E7B]" /> High ({highCount})
+                <span className="h-2 w-2 rounded-xs" style={{ backgroundColor: PRIORITY_COLORS.high.hex }} /> High ({highCount})
               </span>
             </div>
           </div>
@@ -888,20 +896,26 @@ export function DashboardOverview({
               <p className="text-xs text-[#7D90A4]">All caught up</p>
             ) : (
               <ul className="space-y-1.5">
-                {topPendingTasks.map((t) => (
-                  <li key={t.id} className="flex items-center justify-between gap-2 text-xs">
-                    <span
-                      className={`truncate text-[#12263A] dark:text-[#E6EDF5] ${
-                        privacyBlur ? 'blur-[4px] select-none' : ''
-                      }`}
-                    >
-                      {t.title}
-                    </span>
-                    <span className="shrink-0 text-[10px] font-semibold capitalize text-[#0E4E7B] dark:text-[#66B2E2]">
-                      {t.priority}
-                    </span>
-                  </li>
-                ))}
+                {topPendingTasks.map((t) => {
+                  const pColor = PRIORITY_COLORS[t.priority];
+                  return (
+                    <li key={t.id} className="flex items-center justify-between gap-2 text-xs">
+                      <span className="inline-flex min-w-0 items-center gap-2">
+                        <span className={`h-2 w-2 shrink-0 rounded-full ${pColor.dotClass}`} aria-hidden="true" />
+                        <span
+                          className={`truncate text-[#12263A] dark:text-[#E6EDF5] ${
+                            privacyBlur ? 'blur-[4px] select-none' : ''
+                          }`}
+                        >
+                          {t.title}
+                        </span>
+                      </span>
+                      <span className={`shrink-0 text-[10px] font-semibold capitalize ${pColor.labelClass}`}>
+                        {t.priority}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>

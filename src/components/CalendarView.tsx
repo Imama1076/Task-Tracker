@@ -29,6 +29,7 @@ import {
   shiftDateKey,
 } from '../utils/date';
 import { formatShortHoursMinutes, getEffectiveRecurringTask } from '../utils/storage';
+import { getGoalAccent, PRIORITY_COLORS } from '../utils/colors';
 
 interface CalendarViewProps {
   todayKey: string;
@@ -504,12 +505,17 @@ export function CalendarView({
                           className="h-1.5 w-1.5 rounded-full bg-[#0E4E7B] dark:bg-sky-300"
                         />
                       )}
-                      {info.goalEndCount > 0 && (
-                        <span
-                          title={`${info.goalEndCount} goal deadline`}
-                          className="h-1.5 w-1.5 rounded-full bg-amber-500"
-                        />
-                      )}
+                      {info.goalEndCount > 0 && (() => {
+                        const deadlineGoal = goals.find((g) => (g.endDate ?? shiftDateKey(g.weekStart, 6)) === cell.dateKey);
+                        const accent = getGoalAccent(deadlineGoal?.id ?? cell.dateKey);
+                        return (
+                          <span
+                            title={`${info.goalEndCount} goal deadline`}
+                            style={{ backgroundColor: accent.hex }}
+                            className="h-2 w-2 rounded-full"
+                          />
+                        );
+                      })()}
                       {info.hasNote && (
                         <span
                           title="Has note or reflection"
@@ -553,7 +559,7 @@ export function CalendarView({
 
           <div className="mt-3 flex flex-wrap items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              <span className="h-2 w-2 rounded-full bg-[#2E7D60]" />
               80%+ done
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -561,14 +567,90 @@ export function CalendarView({
               40–79% done
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-amber-500" />
+              <span className="h-2 w-2 rounded-full bg-[#C4841D]" />
               Goal deadline / under 40%
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-sky-500" />
+              <span className="h-2 w-2 rounded-full bg-[#3B7A9E]" />
               Notes saved
             </span>
           </div>
+
+          {/* Monthly Active Goals & Priorities Strip (fills empty space cleanly) */}
+          {(() => {
+            const monthStartKey = getLocalDateKey(new Date(viewYear, viewMonth, 1));
+            const monthEndKey = getLocalDateKey(new Date(viewYear, viewMonth + 1, 0));
+            const monthGoals = goals.filter((g) => {
+              const s = g.startDate ?? g.weekStart;
+              const e = g.endDate ?? shiftDateKey(g.weekStart, 6);
+              return s <= monthEndKey && e >= monthStartKey;
+            });
+            if (monthGoals.length === 0) return null;
+            return (
+              <div className="mt-4 rounded-xl border border-[#DCE5EE] bg-white p-4 dark:border-[#263647] dark:bg-[#1B2632]">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#12263A] dark:text-[#E6EDF5]">
+                    <Target className="h-3.5 w-3.5 text-[#0E4E7B] dark:text-[#66B2E2]" aria-hidden="true" />
+                    Goals in {monthLabel}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={onOpenGoalsTab}
+                    className="text-[11px] font-semibold text-[#0E4E7B] hover:underline dark:text-[#66B2E2]"
+                  >
+                    Manage
+                  </button>
+                </div>
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {monthGoals.slice(0, 6).map((g) => {
+                    const accent = getGoalAccent(g.id);
+                    const s = g.startDate ?? g.weekStart;
+                    const e = g.endDate ?? shiftDateKey(g.weekStart, 6);
+                    const pct = g.targetCount > 0 ? Math.min(100, Math.round((g.currentCount / g.targetCount) * 100)) : 0;
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedDateKey(e >= monthStartKey && e <= monthEndKey ? e : todayKey);
+                        }}
+                        className="rounded-lg border border-[#E4ECF3] bg-[#F8FAFC] p-2.5 text-left transition-colors hover:border-[#0E4E7B]/35 dark:border-[#263647] dark:bg-[#141E28]"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex min-w-0 items-center gap-1.5">
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: accent.hex }}
+                              aria-hidden="true"
+                            />
+                            <span
+                              className={`truncate text-xs font-semibold text-[#12263A] dark:text-[#E6EDF5] ${
+                                privacyBlur ? 'blur-[4px] select-none' : ''
+                              }`}
+                            >
+                              {g.title}
+                            </span>
+                          </span>
+                          <span className={`shrink-0 text-[10px] font-semibold tabular-nums ${accent.labelClass}`}>
+                            {pct}%
+                          </span>
+                        </div>
+                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E6EEF5] dark:bg-[#243445]">
+                          <div
+                            className="h-full rounded-full transition-all"
+                            style={{ width: `${pct}%`, backgroundColor: accent.hex }}
+                          />
+                        </div>
+                        <p className="mt-1.5 text-[10px] tabular-nums text-[#60758B] dark:text-[#8CA3B8]">
+                          {formatDateRangeLabel(s, e)} · {g.currentCount}/{g.targetCount}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
         </section>
 
         {/* Selected Day Inspector */}
@@ -635,24 +717,33 @@ export function CalendarView({
               </p>
             ) : (
               <ul className="mt-2 max-h-52 divide-y divide-slate-200/70 overflow-y-auto pr-1 dark:divide-slate-800">
-                {selectedDay.items.map((item) => (
+                {selectedDay.items.map((item) => {
+                  const pColor = PRIORITY_COLORS[item.priority];
+                  return (
                   <li key={item.id} className="py-2 first:pt-0">
                     <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`truncate text-xs font-medium text-slate-800 dark:text-slate-100 ${
-                          item.status === 'completed' ? 'line-through opacity-65' : ''
-                        } ${privacyBlur ? 'blur-[4px] select-none' : ''}`}
-                      >
-                        {item.title}
+                      <span className="inline-flex min-w-0 items-center gap-2">
+                        <span
+                          title={`${pColor.label} priority`}
+                          className={`h-2 w-2 shrink-0 rounded-full ${pColor.dotClass}`}
+                          aria-hidden="true"
+                        />
+                        <span
+                          className={`truncate text-xs font-medium text-slate-800 dark:text-slate-100 ${
+                            item.status === 'completed' ? 'line-through opacity-65' : ''
+                          } ${privacyBlur ? 'blur-[4px] select-none' : ''}`}
+                        >
+                          {item.title}
+                        </span>
                       </span>
                       <span
-                        className={`shrink-0 font-mono text-[10px] font-semibold uppercase ${
+                        className={`shrink-0 text-[10px] font-semibold uppercase ${
                           item.status === 'completed'
-                            ? 'text-emerald-700 dark:text-emerald-400'
+                            ? 'text-[#2E7D60] dark:text-[#6CC4A2]'
                             : item.status === 'alternative'
-                            ? 'text-sky-700 dark:text-sky-400'
+                            ? 'text-[#3A6E7A] dark:text-[#7EB9C6]'
                             : item.status === 'skipped' || item.status === 'client_deferred'
-                            ? 'text-amber-700 dark:text-amber-400'
+                            ? 'text-[#B58428] dark:text-[#DFB664]'
                             : 'text-slate-500 dark:text-slate-400'
                         }`}
                       >
@@ -673,7 +764,8 @@ export function CalendarView({
                       </p>
                     )}
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
           </div>
@@ -738,16 +830,24 @@ export function CalendarView({
                 {selectedGoals.slice(0, 3).map((g) => {
                   const s = g.startDate ?? g.weekStart;
                   const e = g.endDate ?? shiftDateKey(g.weekStart, 6);
+                  const accent = getGoalAccent(g.id);
                   return (
                     <li key={g.id} className="text-xs">
-                      <p
-                        className={`font-semibold text-[#0E4E7B] dark:text-sky-300 ${
-                          privacyBlur ? 'blur-[4px] select-none' : ''
-                        }`}
-                      >
-                        {g.title}
+                      <p className="inline-flex items-center gap-1.5">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: accent.hex }}
+                          aria-hidden="true"
+                        />
+                        <span
+                          className={`font-semibold ${accent.labelClass} ${
+                            privacyBlur ? 'blur-[4px] select-none' : ''
+                          }`}
+                        >
+                          {g.title}
+                        </span>
                       </p>
-                      <p className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                      <p className="pl-3.5 text-[10px] tabular-nums text-slate-500 dark:text-slate-400">
                         {formatDateRangeLabel(s, e)} · {g.currentCount}/{g.targetCount}
                       </p>
                     </li>

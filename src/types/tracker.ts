@@ -220,6 +220,8 @@ export interface AppSettings {
   workIntervalMinutes: number;
   breakDurationMinutes: number;
   autoResumeAfterBreak: boolean;
+  goalCheckInEnabled: boolean;
+  goalCheckInReminderHour: number;
   passcodeHash?: string;
   passcodeSalt?: string;
 }

@@ -355,6 +355,8 @@ export function createEmptyState(theme: 'light' | 'dark' = getPreferredTheme()):
       workIntervalMinutes: 25,
       breakDurationMinutes: 5,
       autoResumeAfterBreak: false,
+      goalCheckInEnabled: true,
+      goalCheckInReminderHour: 18,
     },
   };
 }
@@ -1059,6 +1061,17 @@ export function normalizeImportedState(raw: unknown): AppState {
           ? Math.min(120, Math.round(obj.settings.breakDurationMinutes))
           : 5,
       autoResumeAfterBreak: Boolean(obj.settings?.autoResumeAfterBreak),
+      goalCheckInEnabled:
+        typeof obj.settings?.goalCheckInEnabled === 'boolean'
+          ? obj.settings.goalCheckInEnabled
+          : true,
+      goalCheckInReminderHour:
+        typeof obj.settings?.goalCheckInReminderHour === 'number' &&
+        Number.isFinite(obj.settings.goalCheckInReminderHour) &&
+        obj.settings.goalCheckInReminderHour >= 0 &&
+        obj.settings.goalCheckInReminderHour <= 23
+          ? Math.round(obj.settings.goalCheckInReminderHour)
+          : 18,
       passcodeHash:
         typeof obj.settings?.passcodeHash === 'string' && /^[a-f0-9]{64}$/.test(obj.settings.passcodeHash)
           ? obj.settings.passcodeHash

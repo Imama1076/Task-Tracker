@@ -19,6 +19,7 @@ import {
   Repeat,
   RotateCcw,
   Search,
+  Target,
   Trash2,
   X,
 } from 'lucide-react';
@@ -34,6 +35,10 @@ import { DailyReflectionCard } from './components/DailyReflectionCard';
 import { DashboardOverview } from './components/DashboardOverview';
 import { DayOverridesView } from './components/DayOverridesView';
 import { DaySummaryRail } from './components/DaySummaryRail';
+import {
+  GoalCheckInModal,
+  GoalCheckInSubmission,
+} from './components/GoalCheckInModal';
 import { HistoryAnalyticsView } from './components/HistoryAnalyticsView';
 import { PrivacyLockScreen } from './components/PrivacyLockScreen';
 import { Sidebar } from './components/Sidebar';
@@ -111,6 +116,15 @@ export default function App() {
   const [isNewTaskModalOpen, setIsNewTaskModalOpen] = useState(false);
   const [isAfterMidnight, setIsAfterMidnight] = useState<boolean>(() => new Date().getHours() < 6);
   const [midnightNoticeDismissed, setMidnightNoticeDismissed] = useState(false);
+  const [currentHour, setCurrentHour] = useState<number>(() => new Date().getHours());
+  const [goalCheckInPrompt, setGoalCheckInPrompt] = useState<{
+    dateKey: string;
+    triggerReason: 'previous_day' | 'tasks_done' | 'end_of_day';
+    isMandatory: boolean;
+  } | null>(null);
+  const [sameDayGoalPromptDismissedDate, setSameDayGoalPromptDismissedDate] = useState<
+    string | null
+  >(null);
 
   // General TopBar timer if no specific task timer is selected
   const [generalTimerRunning, setGeneralTimerRunning] = useState(false);
@@ -365,7 +379,9 @@ export default function App() {
   // Check every 30s (and on tab return) for midnight local date rollover while keeping active timers alive
   useEffect(() => {
     const checkRollover = () => {
-      setIsAfterMidnight(new Date().getHours() < 6);
+      const nowH = new Date().getHours();
+      setIsAfterMidnight(nowH < 6);
+      setCurrentHour(nowH);
       const todayKey = getLocalDateKey();
       const weekKey = getWeekStartKey();
       setState((prev) => {
@@ -1843,6 +1859,26 @@ export default function App() {
         ),
       };
     });
+
+    if (
+      nextStatus === 'completed' &&
+      !isChecklistPastDay &&
+      !isChecklistFutureDay &&
+      state.settings.goalCheckInEnabled &&
+      sameDayGoalPromptDismissedDate !== todayKey
+    ) {
+      const remainingActive = unifiedTasks.filter(
+        (t) => t.id !== task.id && t.status === 'active'
+      ).length;
+      const unloggedToday = getUnloggedGoalsForDate(state.weeklyGoals, todayKey);
+      if (remainingActive === 0 && unloggedToday.length > 0) {
+        setGoalCheckInPrompt({
+          dateKey: todayKey,
+          triggerReason: 'tasks_done',
+          isMandatory: false,
+        });
+      }
+    }
   };
 
   const handleSaveAlternative = (task: UnifiedTaskView, alternativeText: string) => {
@@ -3184,6 +3220,82 @@ export default function App() {
       }),
     }));
     showToast('Daily goal work logged.');
+  };
+
+  const getUnloggedGoalsForDate = useCallback(
+    (goalsList: WeeklyGoal[], dateKey: string): WeeklyGoal[] =>
+      goalsList.filter((g) => {
+        if (g.status !== 'active') return false;
+        const start = g.startDate ?? g.weekStart;
+        const end = g.endDate ?? shiftDateKey(g.weekStart, 6);
+        if (dateKey < start || dateKey > end) return false;
+        const createdKey = (g.createdAt ?? '').slice(0, 10);
+        if (createdKey && createdKey > dateKey) return false;
+        return !(g.dailyLogs ?? []).some((l) => l.dateKey === dateKey);
+      }),
+    []
+  );
+
+  // Trigger mandatory previous-day goal check-in when returning on a new day
+  useEffect(() => {
+    if (!state.settings.goalCheckInEnabled) {
+      if (goalCheckInPrompt) setGoalCheckInPrompt(null);
+      return;
+    }
+    if (goalCheckInPrompt) return;
+    const prevKey = shiftDateKey(state.lastActiveDate, -1);
+    const hasPrevActivity = Boolean(state.historyByDate[prevKey]);
+    if (!hasPrevActivity) return;
+    const unloggedPrev = getUnloggedGoalsForDate(state.weeklyGoals, prevKey);
+    if (unloggedPrev.length > 0) {
+      setGoalCheckInPrompt({
+        dateKey: prevKey,
+        triggerReason: 'previous_day',
+        isMandatory: true,
+      });
+    }
+  }, [
+    state.settings.goalCheckInEnabled,
+    state.lastActiveDate,
+    state.historyByDate,
+    state.weeklyGoals,
+    goalCheckInPrompt,
+    getUnloggedGoalsForDate,
+  ]);
+
+  const handleSubmitGoalCheckInLogs = (entries: GoalCheckInSubmission[]) => {
+    if (entries.length === 0) return;
+    const nowIso = new Date().toISOString();
+    const byGoal = new Map(entries.map((e) => [e.goalId, e]));
+    setState((prev) => ({
+      ...prev,
+      weeklyGoals: prev.weeklyGoals.map((g) => {
+        const entry = byGoal.get(g.id);
+        if (!entry) return g;
+        const delta = entry.progressDelta ?? 0;
+        const nextCount = Math.max(0, g.currentCount + delta);
+        const nextLogs = [
+          {
+            id: createId('glog'),
+            dateKey: entry.dateKey,
+            workDone: entry.workDone,
+            progressDelta: delta > 0 ? delta : undefined,
+            createdAt: nowIso,
+          },
+          ...(g.dailyLogs ?? []),
+        ];
+        const hitTarget = g.status === 'active' && nextCount >= g.targetCount;
+        return {
+          ...g,
+          currentCount: nextCount,
+          dailyLogs: nextLogs,
+          status: hitTarget ? 'achieved' : g.status,
+          completedAt: hitTarget ? nowIso : g.completedAt,
+        };
+      }),
+    }));
+    setGoalCheckInPrompt(null);
+    showToast('Goal check-in saved.');
   };
 
   const handleDeleteGoalDailyLog = (goalId: string, logId: string) => {
@@ -4531,6 +4643,49 @@ export default function App() {
           )}
         </AnimatePresence>
 
+        {state.settings.goalCheckInEnabled &&
+          currentHour >= state.settings.goalCheckInReminderHour &&
+          !goalCheckInPrompt &&
+          sameDayGoalPromptDismissedDate !== todayKey &&
+          (() => {
+            const pendingToday = getUnloggedGoalsForDate(state.weeklyGoals, todayKey);
+            if (pendingToday.length === 0) return null;
+            return (
+              <div className="mx-4 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#0E4E7B]/25 bg-[#EBF3F9] px-4 py-2.5 text-xs text-[#12263A] sm:mx-6 lg:mx-7 dark:border-[#4BA3D9]/30 dark:bg-[#193A56]/60 dark:text-[#E6EDF5]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Target className="h-4 w-4 shrink-0 text-[#0E4E7B] dark:text-[#66B2E2]" aria-hidden="true" />
+                  <span className="truncate font-medium">
+                    End of day — log today’s progress for {pendingToday.length}{' '}
+                    {pendingToday.length === 1 ? 'active goal' : 'active goals'}.
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setGoalCheckInPrompt({
+                        dateKey: todayKey,
+                        triggerReason: 'end_of_day',
+                        isMandatory: false,
+                      })
+                    }
+                    className="rounded-full bg-[#0E4E7B] px-3 py-1 text-xs font-semibold text-white hover:bg-[#135D90]"
+                  >
+                    Log Now
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSameDayGoalPromptDismissedDate(todayKey)}
+                    aria-label="Dismiss end of day goal reminder"
+                    className="rounded-md p-1 text-[#4F647A] hover:bg-white/60 dark:text-[#A3B8CC]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+
         <div className="flex flex-1 flex-col lg:flex-row">
           <main className="min-w-0 flex-1 w-full px-4 py-5 sm:px-6 lg:px-7">
             <motion.div
@@ -4778,6 +4933,38 @@ export default function App() {
         onClose={() => setIsNewTaskModalOpen(false)}
         onSubmit={handleAddTask}
       />
+
+      <AnimatePresence>
+        {goalCheckInPrompt &&
+          !(goalCheckInPrompt.isMandatory && activeTab === 'backup') &&
+          (() => {
+            const promptGoals = getUnloggedGoalsForDate(
+              state.weeklyGoals,
+              goalCheckInPrompt.dateKey
+            );
+            if (promptGoals.length === 0) return null;
+            return (
+              <GoalCheckInModal
+                dateKey={goalCheckInPrompt.dateKey}
+                todayKey={todayKey}
+                goals={promptGoals}
+                isMandatory={goalCheckInPrompt.isMandatory}
+                triggerReason={goalCheckInPrompt.triggerReason}
+                privacyBlur={state.settings.privacyBlur}
+                onSubmitLogs={handleSubmitGoalCheckInLogs}
+                onOpenSettings={() => setActiveTab('backup')}
+                onDismiss={
+                  goalCheckInPrompt.isMandatory
+                    ? undefined
+                    : () => {
+                        setSameDayGoalPromptDismissedDate(goalCheckInPrompt.dateKey);
+                        setGoalCheckInPrompt(null);
+                      }
+                }
+              />
+            );
+          })()}
+      </AnimatePresence>
 
       {/* Non-intrusive Toast */}
       <AnimatePresence>
