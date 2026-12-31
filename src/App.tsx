@@ -57,6 +57,7 @@ import {
   RecurringDayOverride,
   SortOption,
   StatusFilter,
+  StickyNoteColor,
   TaskCategory,
   TaskPerformanceRating,
   TaskType,
@@ -2974,6 +2975,57 @@ export default function App() {
     showToast('Daily note cleared.');
   };
 
+  const handleAddStickyNote = (payload: {
+    title: string;
+    content: string;
+    color: StickyNoteColor;
+  }) => {
+    const nowIso = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      stickyNotes: [
+        {
+          id: createId('note'),
+          title: payload.title.trim() || 'Untitled note',
+          content: payload.content,
+          color: payload.color,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        },
+        ...(prev.stickyNotes ?? []),
+      ],
+    }));
+  };
+
+  const handleUpdateStickyNote = (
+    id: string,
+    payload: { title: string; content: string; color: StickyNoteColor }
+  ) => {
+    const nowIso = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      stickyNotes: (prev.stickyNotes ?? []).map((n) =>
+        n.id === id
+          ? {
+              ...n,
+              title: payload.title.trim() || 'Untitled note',
+              content: payload.content,
+              color: payload.color,
+              updatedAt: nowIso,
+            }
+          : n
+      ),
+    }));
+  };
+
+  const handleDeleteStickyNote = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      stickyNotes: (prev.stickyNotes ?? []).filter((n) => n.id !== id),
+    }));
+    showToast('Note deleted.');
+  };
+
   const handleUpdateWater = (dateKey: string, glasses: number, goal: number) => {
     setState((prev) => ({
       ...prev,
@@ -4828,25 +4880,21 @@ export default function App() {
               )}
 
               {activeTab === 'notes' && (
-                <div className="w-full space-y-7">
-                  <section className="rounded-2xl border border-[#0E4E7B]/25 bg-gradient-to-r from-[#0A3A5C] via-[#0E4E7B] to-[#1C6CA1] px-6 py-5 text-white shadow-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-4">
-                      <div>
-                        <h2 className="font-display text-lg font-bold tracking-tight text-white">
-                          Daily Notes
-                        </h2>
-                        <p className="mt-0.5 text-xs text-sky-100/85">
-                          Reflection, scratchpad notes, and hydration tracking.
-                        </p>
-                      </div>
-                      <span className="font-mono text-xs font-semibold tabular-nums text-amber-300">
-                        {formatReadableDate(todayKey, todayKey)} · {todayKey}
-                      </span>
-                    </div>
-                  </section>
+                <div className="w-full space-y-6">
+                  <DailyNotesPanel
+                    todayKey={todayKey}
+                    notesByDate={state.notesByDate}
+                    stickyNotes={state.stickyNotes ?? []}
+                    privacyBlur={state.settings.privacyBlur}
+                    onUpdateNote={handleUpdateNote}
+                    onClearNote={handleClearNote}
+                    onAddStickyNote={handleAddStickyNote}
+                    onUpdateStickyNote={handleUpdateStickyNote}
+                    onDeleteStickyNote={handleDeleteStickyNote}
+                  />
 
-                  <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-                    <div className="space-y-7 lg:col-span-8">
+                  <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                    <div className="lg:col-span-8">
                       <DailyReflectionCard
                         dateKey={todayKey}
                         todayKey={todayKey}
@@ -4856,16 +4904,9 @@ export default function App() {
                         privacyBlur={state.settings.privacyBlur}
                         onUpdateReflection={handleUpdateReflection}
                       />
-                      <DailyNotesPanel
-                        todayKey={todayKey}
-                        notesByDate={state.notesByDate}
-                        privacyBlur={state.settings.privacyBlur}
-                        onUpdateNote={handleUpdateNote}
-                        onClearNote={handleClearNote}
-                      />
                     </div>
 
-                    <div className="border-t border-slate-200/80 pt-7 lg:col-span-4 lg:border-t-0 lg:border-l lg:pl-7 lg:pt-0 dark:border-slate-800">
+                    <div className="lg:col-span-4">
                       <WaterTrackerCard
                         todayKey={todayKey}
                         waterEntry={state.waterByDate[todayKey]}

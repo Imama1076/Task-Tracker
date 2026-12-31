@@ -12,6 +12,8 @@ import {
   QuoteCategory,
   RecurringDayOverride,
   RecurringTask,
+  StickyNote,
+  StickyNoteColor,
   TaskComment,
   TaskPerformanceRating,
 } from '../types/tracker';
@@ -335,6 +337,7 @@ export function createEmptyState(theme: 'light' | 'dark' = getPreferredTheme()):
     oneOffTasks: [],
     weeklyGoals: [],
     notesByDate: {},
+    stickyNotes: [],
     dailyReflectionsByDate: {},
     waterByDate: {},
     historyByDate: {},
@@ -794,6 +797,35 @@ export function normalizeImportedState(raw: unknown): AppState {
     }
   }
 
+  const VALID_STICKY_COLORS = new Set<StickyNoteColor>([
+    'default',
+    'sage',
+    'sky',
+    'sand',
+    'terracotta',
+    'plum',
+  ]);
+  const stickyNotes: StickyNote[] = Array.isArray(obj.stickyNotes)
+    ? obj.stickyNotes
+        .filter((n: unknown): n is Record<string, unknown> => Boolean(n && typeof n === 'object'))
+        .slice(0, 500)
+        .map((n) => {
+          const color =
+            typeof n.color === 'string' && VALID_STICKY_COLORS.has(n.color as StickyNoteColor)
+              ? (n.color as StickyNoteColor)
+              : 'default';
+          const nowIso = new Date().toISOString();
+          return {
+            id: typeof n.id === 'string' && n.id.trim() ? n.id.trim().slice(0, 64) : createId('note'),
+            title: typeof n.title === 'string' ? n.title.slice(0, 200) : '',
+            content: typeof n.content === 'string' ? n.content.slice(0, 20000) : '',
+            color,
+            createdAt: typeof n.createdAt === 'string' ? n.createdAt.slice(0, 40) : nowIso,
+            updatedAt: typeof n.updatedAt === 'string' ? n.updatedAt.slice(0, 40) : nowIso,
+          };
+        })
+    : [];
+
   const dailyReflectionsByDate: Record<string, DailyReflectionEntry> = {};
   if (
     obj.dailyReflectionsByDate &&
@@ -991,6 +1023,7 @@ export function normalizeImportedState(raw: unknown): AppState {
     oneOffTasks,
     weeklyGoals,
     notesByDate,
+    stickyNotes,
     dailyReflectionsByDate,
     waterByDate,
     historyByDate,

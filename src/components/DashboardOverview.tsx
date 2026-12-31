@@ -54,6 +54,31 @@ function buildSmoothPath(points: { x: number; y: number }[]): string {
   return d;
 }
 
+function describePieSlice(
+  cx: number,
+  cy: number,
+  r: number,
+  startAngleDeg: number,
+  endAngleDeg: number
+): string {
+  const sweep = endAngleDeg - startAngleDeg;
+  if (sweep >= 359.9) {
+    return [
+      `M ${cx} ${cy - r}`,
+      `A ${r} ${r} 0 1 1 ${cx} ${cy + r}`,
+      `A ${r} ${r} 0 1 1 ${cx} ${cy - r}`,
+      'Z',
+    ].join(' ');
+  }
+  const rad = Math.PI / 180;
+  const x1 = cx + r * Math.cos((startAngleDeg - 90) * rad);
+  const y1 = cy + r * Math.sin((startAngleDeg - 90) * rad);
+  const x2 = cx + r * Math.cos((endAngleDeg - 90) * rad);
+  const y2 = cy + r * Math.sin((endAngleDeg - 90) * rad);
+  const largeArc = sweep > 180 ? 1 : 0;
+  return `M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
+}
+
 export function DashboardOverview({
   todayKey,
   selectedDateKey,
@@ -69,6 +94,8 @@ export function DashboardOverview({
   onOpenGoalsTab,
 }: DashboardOverviewProps) {
   const [summaryScope, setSummaryScope] = useState<'today' | 'week'>('today');
+  const [pieScope, setPieScope] = useState<'today' | 'week'>('today');
+  const [hoveredSliceKey, setHoveredSliceKey] = useState<string | null>(null);
   const [chartSpan, setChartSpan] = useState<7 | 14 | 'all'>(7);
   const [hoveredDateKey, setHoveredDateKey] = useState<string | null>(null);
 
@@ -294,6 +321,74 @@ export function DashboardOverview({
   const lowPct = Math.round((lowCount / prioTotal) * 100);
   const medPct = Math.round((mediumCount / prioTotal) * 100);
   const highPct = Math.max(0, 100 - lowPct - medPct);
+
+  // Task Status Pie Chart slices (Today or 7-Day Week)
+  const pieCounts = useMemo(() => {
+    if (pieScope === 'today') {
+      return {
+        completed,
+        pending: pendingCount,
+        alternative,
+        adjusted: skipped + clientDeferred,
+      };
+    }
+    return last7Keys.reduce(
+      (acc, dk) => {
+        if (dk === selectedDateKey) {
+          return {
+            completed: acc.completed + completed,
+            pending: acc.pending + pendingCount,
+            alternative: acc.alternative + alternative,
+            adjusted: acc.adjusted + skipped + clientDeferred,
+          };
+        }
+        const entry = historyByDate[dk];
+        if (!entry) return acc;
+        const done = entry.completedCount + entry.alternativeCount;
+        const adj = entry.skippedCount + entry.deferredCount;
+        const pend = Math.max(0, entry.totalCount - done - adj);
+        return {
+          completed: acc.completed + entry.completedCount,
+          pending: acc.pending + pend,
+          alternative: acc.alternative + entry.alternativeCount,
+          adjusted: acc.adjusted + adj,
+        };
+      },
+      { completed: 0, pending: 0, alternative: 0, adjusted: 0 }
+    );
+  }, [pieScope, completed, pendingCount, alternative, skipped, clientDeferred, last7Keys, selectedDateKey, historyByDate]);
+
+  const pieTotal =
+    pieCounts.completed + pieCounts.pending + pieCounts.alternative + pieCounts.adjusted;
+
+  const pieSlices = useMemo(() => {
+    const raw: {
+      key: string;
+      label: string;
+      count: number;
+      color: string;
+      filter: StatusFilter;
+    }[] = [
+      { key: 'completed', label: 'Completed', count: pieCounts.completed, color: '#2E7D60', filter: 'completed' },
+      { key: 'pending', label: 'Pending', count: pieCounts.pending, color: '#CF963A', filter: 'active' },
+      { key: 'alternative', label: 'Alternative', count: pieCounts.alternative, color: '#3A6E7A', filter: 'alternative' },
+      { key: 'adjusted', label: 'Skipped / Adj.', count: pieCounts.adjusted, color: '#B85C38', filter: 'skipped' },
+    ];
+    let angle = 0;
+    return raw.map((item) => {
+      const pct = pieTotal > 0 ? Math.round((item.count / pieTotal) * 100) : 0;
+      const sweep = pieTotal > 0 ? (item.count / pieTotal) * 360 : 0;
+      const startAngle = angle;
+      const endAngle = angle + sweep;
+      angle = endAngle;
+      return {
+        ...item,
+        pct,
+        startAngle,
+        endAngle,
+      };
+    });
+  }, [pieCounts, pieTotal]);
 
   return (
     <div className="space-y-4">
@@ -811,9 +906,9 @@ export function DashboardOverview({
         </section>
       </div>
 
-      {/* ROW 3: Weekly Activity Bars (7 cols) | Priority Split & Next Up (5 cols) */}
+      {/* ROW 3: Weekly Activity Bars (6 cols) | Task Status Pie Chart (6 cols) */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-stretch">
-        <section className="flex flex-col justify-between rounded-2xl bg-white p-5 shadow-[0_4px_20px_rgba(14,78,123,0.05)] ring-1 ring-[#E4ECF3] lg:col-span-7 dark:bg-[#1B2632] dark:ring-[#263647]">
+        <section className="flex flex-col justify-between rounded-2xl bg-white p-5 shadow-[0_4px_20px_rgba(14,78,123,0.05)] ring-1 ring-[#E4ECF3] lg:col-span-6 dark:bg-[#1B2632] dark:ring-[#263647]">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-[13px] font-semibold text-[#12263A] dark:text-[#E6EDF5]">
               Weekly Activity
@@ -831,12 +926,12 @@ export function DashboardOverview({
             </div>
           </div>
 
-          <div className="mt-4 flex h-32 items-end justify-between gap-2 px-1">
+          <div className="mt-4 flex h-36 items-end justify-between gap-2 px-1">
             {weeklyBars.map((bar) => {
               const isSelected = bar.dateKey === selectedDateKey;
-              const doneH = Math.max(bar.completed > 0 ? 12 : 4, Math.round((bar.completed / maxBarVal) * 96));
-              const pendH = Math.max(bar.pending > 0 ? 12 : 4, Math.round((bar.pending / maxBarVal) * 96));
-              const focusH = Math.max(bar.focusBlocks > 0 ? 12 : 4, Math.round((bar.focusBlocks / maxBarVal) * 96));
+              const doneH = Math.max(bar.completed > 0 ? 12 : 4, Math.round((bar.completed / maxBarVal) * 108));
+              const pendH = Math.max(bar.pending > 0 ? 12 : 4, Math.round((bar.pending / maxBarVal) * 108));
+              const focusH = Math.max(bar.focusBlocks > 0 ? 12 : 4, Math.round((bar.focusBlocks / maxBarVal) * 108));
               return (
                 <button
                   key={bar.dateKey}
@@ -847,7 +942,7 @@ export function DashboardOverview({
                     isSelected ? 'bg-[#F3F7FB] dark:bg-[#243445]/60' : 'hover:bg-[#F5F8FB] dark:hover:bg-[#243445]/40'
                   }`}
                 >
-                  <div className="flex h-24 items-end gap-1">
+                  <div className="flex h-28 items-end gap-1">
                     <span style={{ height: `${doneH}px` }} className="w-2 rounded-t-sm bg-[#2E7D60] sm:w-2.5 dark:bg-[#4FA886]" />
                     <span style={{ height: `${pendH}px` }} className="w-2 rounded-t-sm bg-[#CF963A] sm:w-2.5 dark:bg-[#D4A448]" />
                     <span style={{ height: `${focusH}px` }} className="w-2 rounded-t-sm bg-[#0E4E7B] sm:w-2.5 dark:bg-[#5BA8D8]" />
@@ -865,60 +960,164 @@ export function DashboardOverview({
           </div>
         </section>
 
-        <section className="flex flex-col justify-between rounded-2xl bg-white p-5 shadow-[0_4px_20px_rgba(14,78,123,0.05)] ring-1 ring-[#E4ECF3] lg:col-span-5 dark:bg-[#1B2632] dark:ring-[#263647]">
-          <div>
+        <section className="flex flex-col justify-between rounded-2xl bg-white p-5 shadow-[0_4px_20px_rgba(14,78,123,0.05)] ring-1 ring-[#E4ECF3] lg:col-span-6 dark:bg-[#1B2632] dark:ring-[#263647]">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="text-[13px] font-semibold text-[#12263A] dark:text-[#E6EDF5]">
-              Priority Split
+              Task Status Breakdown
             </h2>
-            <div className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-[#EDF2F7] dark:bg-[#243445]">
-              {lowCount > 0 && <div style={{ width: `${lowPct}%`, backgroundColor: PRIORITY_COLORS.low.hex }} className="h-full" />}
-              {mediumCount > 0 && <div style={{ width: `${medPct}%`, backgroundColor: PRIORITY_COLORS.medium.hex }} className="h-full" />}
-              {highCount > 0 && <div style={{ width: `${highPct}%`, backgroundColor: PRIORITY_COLORS.high.hex }} className="h-full" />}
-            </div>
-            <div className="mt-2 flex items-center justify-between text-[11px] text-[#60758B] dark:text-[#98AFC4]">
-              <span className="inline-flex items-center gap-1.5 tabular-nums">
-                <span className="h-2 w-2 rounded-xs" style={{ backgroundColor: PRIORITY_COLORS.low.hex }} /> Low ({lowCount})
-              </span>
-              <span className="inline-flex items-center gap-1.5 tabular-nums">
-                <span className="h-2 w-2 rounded-xs" style={{ backgroundColor: PRIORITY_COLORS.medium.hex }} /> Med ({mediumCount})
-              </span>
-              <span className="inline-flex items-center gap-1.5 tabular-nums">
-                <span className="h-2 w-2 rounded-xs" style={{ backgroundColor: PRIORITY_COLORS.high.hex }} /> High ({highCount})
-              </span>
-            </div>
+            <button
+              type="button"
+              onClick={() => setPieScope((s) => (s === 'today' ? 'week' : 'today'))}
+              className="rounded-full border border-[#DCE5EE] bg-[#F5F8FB] px-2.5 py-0.5 text-[11px] font-medium text-[#4F647A] transition-colors hover:border-[#0E4E7B]/40 hover:text-[#0E4E7B] dark:border-[#2A3B4E] dark:bg-[#141E28] dark:text-[#A3B8CC]"
+            >
+              {pieScope === 'today' ? 'Today' : 'Last 7d'}
+            </button>
           </div>
 
-          <div className="mt-4 border-t border-[#EDF2F7] pt-3 dark:border-[#263647]">
-            <p className="mb-2 text-[11px] font-semibold text-[#60758B] dark:text-[#8CA3B8]">
-              Next Pending
-            </p>
-            {topPendingTasks.length === 0 ? (
-              <p className="text-xs text-[#7D90A4]">All caught up</p>
-            ) : (
-              <ul className="space-y-1.5">
-                {topPendingTasks.map((t) => {
-                  const pColor = PRIORITY_COLORS[t.priority];
-                  return (
-                    <li key={t.id} className="flex items-center justify-between gap-2 text-xs">
-                      <span className="inline-flex min-w-0 items-center gap-2">
-                        <span className={`h-2 w-2 shrink-0 rounded-full ${pColor.dotClass}`} aria-hidden="true" />
-                        <span
-                          className={`truncate text-[#12263A] dark:text-[#E6EDF5] ${
-                            privacyBlur ? 'blur-[4px] select-none' : ''
-                          }`}
+          <div className="mt-3 flex flex-col items-center gap-5 sm:flex-row sm:justify-around">
+            <div className="relative h-36 w-36 shrink-0">
+              <svg
+                viewBox="0 0 140 140"
+                role="img"
+                aria-label="Task status distribution pie chart"
+                className="h-full w-full overflow-visible"
+              >
+                {pieTotal === 0 ? (
+                  <circle
+                    cx="70"
+                    cy="70"
+                    r="58"
+                    className="fill-[#EDF2F7] dark:fill-[#243445]"
+                  />
+                ) : (
+                  pieSlices
+                    .filter((s) => s.count > 0)
+                    .map((s) => {
+                      const isHovered = hoveredSliceKey === s.key;
+                      return (
+                        <path
+                          key={s.key}
+                          d={describePieSlice(70, 70, isHovered ? 62 : 58, s.startAngle, s.endAngle)}
+                          fill={s.color}
+                          stroke="#FFFFFF"
+                          strokeWidth="1.5"
+                          onMouseEnter={() => setHoveredSliceKey(s.key)}
+                          onMouseLeave={() => setHoveredSliceKey(null)}
+                          onClick={() => onOpenTasksWithStatus(s.filter)}
+                          className="cursor-pointer transition-all duration-150 dark:stroke-[#1B2632]"
                         >
-                          {t.title}
+                          <title>{`${s.label}: ${s.count} (${s.pct}%)`}</title>
+                        </path>
+                      );
+                    })
+                )}
+              </svg>
+              {pieTotal === 0 && (
+                <span className="absolute inset-0 flex items-center justify-center text-[11px] font-medium text-[#7D90A4]">
+                  No data
+                </span>
+              )}
+            </div>
+
+            <ul className="w-full max-w-[200px] space-y-2">
+              {pieSlices.map((s) => {
+                const isHovered = hoveredSliceKey === s.key;
+                return (
+                  <li key={s.key}>
+                    <button
+                      type="button"
+                      onMouseEnter={() => setHoveredSliceKey(s.key)}
+                      onMouseLeave={() => setHoveredSliceKey(null)}
+                      onClick={() => onOpenTasksWithStatus(s.filter)}
+                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-xs transition-colors ${
+                        isHovered ? 'bg-[#F3F7FB] dark:bg-[#243445]' : 'hover:bg-[#F8FAFC] dark:hover:bg-[#243445]/60'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2 text-[#4F647A] dark:text-[#C5D4E2]">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-[3px]"
+                          style={{ backgroundColor: s.color }}
+                        />
+                        <span className="font-medium">{s.label}</span>
+                      </span>
+                      <span className="font-semibold tabular-nums text-[#12263A] dark:text-white">
+                        {s.count}{' '}
+                        <span className="text-[10px] font-normal text-[#7D90A4]">
+                          ({s.pct}%)
                         </span>
                       </span>
-                      <span className={`shrink-0 text-[10px] font-semibold capitalize ${pColor.labelClass}`}>
-                        {t.priority}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
+        </section>
+      </div>
+
+      {/* ROW 4: Priority Split (6 cols) | Next Pending (6 cols) */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <section className="rounded-2xl bg-white p-5 shadow-[0_4px_20px_rgba(14,78,123,0.05)] ring-1 ring-[#E4ECF3] lg:col-span-6 dark:bg-[#1B2632] dark:ring-[#263647]">
+          <h2 className="text-[13px] font-semibold text-[#12263A] dark:text-[#E6EDF5]">
+            Priority Split
+          </h2>
+          <div className="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-[#EDF2F7] dark:bg-[#243445]">
+            {lowCount > 0 && <div style={{ width: `${lowPct}%`, backgroundColor: PRIORITY_COLORS.low.hex }} className="h-full" />}
+            {mediumCount > 0 && <div style={{ width: `${medPct}%`, backgroundColor: PRIORITY_COLORS.medium.hex }} className="h-full" />}
+            {highCount > 0 && <div style={{ width: `${highPct}%`, backgroundColor: PRIORITY_COLORS.high.hex }} className="h-full" />}
+          </div>
+          <div className="mt-2.5 flex items-center justify-between text-[11px] text-[#60758B] dark:text-[#98AFC4]">
+            <span className="inline-flex items-center gap-1.5 tabular-nums">
+              <span className="h-2.5 w-2.5 rounded-[3px]" style={{ backgroundColor: PRIORITY_COLORS.low.hex }} /> Low ({lowCount})
+            </span>
+            <span className="inline-flex items-center gap-1.5 tabular-nums">
+              <span className="h-2.5 w-2.5 rounded-[3px]" style={{ backgroundColor: PRIORITY_COLORS.medium.hex }} /> Med ({mediumCount})
+            </span>
+            <span className="inline-flex items-center gap-1.5 tabular-nums">
+              <span className="h-2.5 w-2.5 rounded-[3px]" style={{ backgroundColor: PRIORITY_COLORS.high.hex }} /> High ({highCount})
+            </span>
+          </div>
+        </section>
+
+        <section className="rounded-2xl bg-white p-5 shadow-[0_4px_20px_rgba(14,78,123,0.05)] ring-1 ring-[#E4ECF3] lg:col-span-6 dark:bg-[#1B2632] dark:ring-[#263647]">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[13px] font-semibold text-[#12263A] dark:text-[#E6EDF5]">
+              Next Pending
+            </h2>
+            <button
+              type="button"
+              onClick={onOpenTasksTab}
+              className="text-[11px] font-semibold text-[#0E4E7B] hover:underline dark:text-[#66B2E2]"
+            >
+              View all
+            </button>
+          </div>
+          {topPendingTasks.length === 0 ? (
+            <p className="mt-2.5 text-xs text-[#7D90A4]">All caught up</p>
+          ) : (
+            <ul className="mt-2.5 space-y-1.5">
+              {topPendingTasks.map((t) => {
+                const pColor = PRIORITY_COLORS[t.priority];
+                return (
+                  <li key={t.id} className="flex items-center justify-between gap-2 text-xs">
+                    <span className="inline-flex min-w-0 items-center gap-2">
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${pColor.dotClass}`} aria-hidden="true" />
+                      <span
+                        className={`truncate text-[#12263A] dark:text-[#E6EDF5] ${
+                          privacyBlur ? 'blur-[4px] select-none' : ''
+                        }`}
+                      >
+                        {t.title}
+                      </span>
+                    </span>
+                    <span className={`shrink-0 text-[10px] font-semibold capitalize ${pColor.labelClass}`}>
+                      {t.priority}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </section>
       </div>
     </div>

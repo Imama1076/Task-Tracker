@@ -164,6 +164,17 @@ export interface DailyNoteEntry {
   updatedAt: string;
 }
 
+export type StickyNoteColor = 'default' | 'sage' | 'sky' | 'sand' | 'terracotta' | 'plum';
+
+export interface StickyNote {
+  id: string;
+  title: string;
+  content: string;
+  color: StickyNoteColor;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DailyWaterEntry {
   dateKey: string;
   glasses: number;
@@ -236,6 +247,7 @@ export interface AppState {
   oneOffTasks: OneOffTask[];
   weeklyGoals: WeeklyGoal[];
   notesByDate: Record<string, DailyNoteEntry>;
+  stickyNotes?: StickyNote[];
   dailyReflectionsByDate: Record<string, DailyReflectionEntry>;
   waterByDate: Record<string, DailyWaterEntry>;
   historyByDate: Record<string, DailyHistoryEntry>;
