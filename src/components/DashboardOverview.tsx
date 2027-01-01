@@ -21,7 +21,7 @@ import {
   parseDateKey,
   shiftDateKey,
 } from '../utils/date';
-import { formatShortHoursMinutes } from '../utils/storage';
+import { formatFocusDuration, formatShortHoursMinutes } from '../utils/storage';
 import { CHART_COLORS, getGoalAccent, PRIORITY_COLORS } from '../utils/colors';
 
 interface DashboardOverviewProps {
@@ -31,6 +31,7 @@ interface DashboardOverviewProps {
   goals: WeeklyGoal[];
   historyByDate: Record<string, DailyHistoryEntry>;
   selectedDayFocusSeconds: number;
+  weeklyFocusSeconds?: number;
   activeTimerTaskTitle?: string;
   privacyBlur?: boolean;
   onSelectDateKey: (dateKey: string) => void;
@@ -86,6 +87,7 @@ export function DashboardOverview({
   goals,
   historyByDate,
   selectedDayFocusSeconds,
+  weeklyFocusSeconds = 0,
   activeTimerTaskTitle,
   privacyBlur = false,
   onSelectDateKey,
@@ -909,10 +911,16 @@ export function DashboardOverview({
       {/* ROW 3: Weekly Activity Bars (6 cols) | Task Status Pie Chart (6 cols) */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-stretch">
         <section className="flex flex-col justify-between rounded-2xl bg-white p-5 shadow-[0_4px_20px_rgba(14,78,123,0.05)] ring-1 ring-[#E4ECF3] lg:col-span-6 dark:bg-[#1B2632] dark:ring-[#263647]">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[13px] font-semibold text-[#12263A] dark:text-[#E6EDF5]">
-              Weekly Activity
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-[13px] font-semibold text-[#12263A] dark:text-[#E6EDF5]">
+                Weekly Activity
+              </h2>
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#EBF3F9] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[#0E4E7B] dark:bg-[#193A56] dark:text-[#66B2E2]">
+                <Clock className="h-3 w-3" aria-hidden="true" />
+                {formatFocusDuration(weeklyFocusSeconds)}
+              </span>
+            </div>
             <div className="flex items-center gap-3 text-[10px] font-medium text-[#60758B] dark:text-[#98AFC4]">
               <span className="inline-flex items-center gap-1">
                 <span className="h-2 w-2 rounded-xs bg-[#2E7D60]" /> Done

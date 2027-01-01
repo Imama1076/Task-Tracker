@@ -19,11 +19,21 @@ import { WorkspaceTab } from '../types/tracker';
 import { formatFullDate } from '../utils/date';
 import { formatFocusDuration } from '../utils/storage';
 
+export interface WeeklyDayTimeEntry {
+  dateKey: string;
+  label: string;
+  seconds: number;
+  isToday: boolean;
+}
+
 interface TopBarProps {
   activeTab: WorkspaceTab;
   todayKey: string;
   theme: 'light' | 'dark';
   focusSeconds: number;
+  weeklyFocusSeconds: number;
+  weekRangeLabel: string;
+  weeklyDayBreakdown: WeeklyDayTimeEntry[];
   timerRunning: boolean;
   activeTaskTitle?: string;
   activeTaskDateLabel?: string;
@@ -77,6 +87,9 @@ export function TopBar({
   todayKey,
   theme,
   focusSeconds,
+  weeklyFocusSeconds,
+  weekRangeLabel,
+  weeklyDayBreakdown,
   timerRunning,
   activeTaskTitle,
   activeTaskDateLabel,
@@ -100,15 +113,19 @@ export function TopBar({
   onToggleTheme,
   onOpenMobileMenu,
 }: TopBarProps) {
-  const [popoverMode, setPopoverMode] = useState<'none' | 'time' | 'break'>('none');
+  const [popoverMode, setPopoverMode] = useState<'none' | 'time' | 'break' | 'week'>('none');
   const [hoursInput, setHoursInput] = useState('');
   const [minutesInput, setMinutesInput] = useState('');
   const editorRef = useRef<HTMLDivElement | null>(null);
+  const weekPopoverRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (popoverMode === 'none') return;
     const handleOutside = (e: MouseEvent) => {
-      if (editorRef.current && !editorRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const inEditor = editorRef.current?.contains(target);
+      const inWeek = weekPopoverRef.current?.contains(target);
+      if (!inEditor && !inWeek) {
         setPopoverMode('none');
       }
     };
@@ -172,8 +189,124 @@ export function TopBar({
           </div>
         </div>
 
-        {/* Right Zone: Live Animated Timer + Privacy + Theme */}
+        {/* Right Zone: Weekly Timer + Live Daily Timer + Privacy + Theme */}
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          {/* Weekly cumulative timer pill */}
+          <div ref={weekPopoverRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setPopoverMode((m) => (m === 'week' ? 'none' : 'week'))}
+              aria-expanded={popoverMode === 'week'}
+              title={`Total tracked this week (${weekRangeLabel})`}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs transition-colors whitespace-nowrap ${
+                popoverMode === 'week'
+                  ? 'border-[#0E4E7B] bg-[#0E4E7B] text-white'
+                  : 'border-[#DCE5EE] bg-[#F5F8FB] text-[#12263A] hover:border-[#0E4E7B]/40 hover:bg-[#EBF3F9] dark:border-[#2A3B4E] dark:bg-[#141E28] dark:text-[#E6EDF5] dark:hover:border-[#4BA3D9]/50'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                  timerRunning
+                    ? popoverMode === 'week'
+                      ? 'bg-emerald-300 animate-pulse'
+                      : 'bg-[#2E7D60] animate-pulse'
+                    : popoverMode === 'week'
+                    ? 'bg-white/70'
+                    : 'bg-[#0E4E7B]/70 dark:bg-[#66B2E2]'
+                }`}
+                aria-hidden="true"
+              />
+              <span
+                className={`hidden text-[11px] font-medium sm:inline ${
+                  popoverMode === 'week'
+                    ? 'text-sky-100'
+                    : 'text-[#60758B] dark:text-[#8CA3B8]'
+                }`}
+              >
+                Week
+              </span>
+              <span className="font-semibold tabular-nums">
+                {formatFocusDuration(weeklyFocusSeconds)}
+              </span>
+            </button>
+
+            {popoverMode === 'week' && (
+              <div className="absolute right-0 top-full z-40 mt-2 w-72 rounded-xl border border-[#DCE5EE] bg-white p-4 shadow-xl dark:border-[#2A3B4E] dark:bg-[#1B2632]">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[#0E4E7B] dark:text-[#66B2E2]">
+                      This Week Timer
+                    </p>
+                    <p className="text-[11px] text-[#60758B] dark:text-[#8CA3B8]">
+                      {weekRangeLabel}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPopoverMode('none')}
+                    aria-label="Close weekly timer breakdown"
+                    className="rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                <div className="mt-3 rounded-lg bg-[#F5F8FB] px-3 py-2.5 text-center dark:bg-[#141E28]">
+                  <p className="text-2xl font-bold tabular-nums text-[#12263A] dark:text-white">
+                    {formatFocusDuration(weeklyFocusSeconds)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#60758B] dark:text-[#8CA3B8]">
+                    Total focus time spent this week
+                  </p>
+                </div>
+
+                <ul className="mt-3 space-y-2">
+                  {(() => {
+                    const maxSec = Math.max(
+                      1800,
+                      ...weeklyDayBreakdown.map((d) => d.seconds)
+                    );
+                    return weeklyDayBreakdown.map((d) => {
+                      const pct =
+                        d.seconds > 0
+                          ? Math.max(6, Math.round((d.seconds / maxSec) * 100))
+                          : 0;
+                      return (
+                        <li
+                          key={d.dateKey}
+                          className="flex items-center gap-2 text-xs"
+                        >
+                          <span
+                            className={`w-8 shrink-0 font-semibold ${
+                              d.isToday
+                                ? 'text-[#0E4E7B] dark:text-[#66B2E2]'
+                                : 'text-[#60758B] dark:text-[#98AFC4]'
+                            }`}
+                          >
+                            {d.label}
+                          </span>
+                          <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#EDF2F7] dark:bg-[#243445]">
+                            <div
+                              style={{ width: `${pct}%` }}
+                              className={`h-full rounded-full ${
+                                d.isToday
+                                  ? 'bg-[#0E4E7B] dark:bg-[#5BA8D8]'
+                                  : 'bg-[#2E7D60] dark:bg-[#4FA886]'
+                              }`}
+                            />
+                          </div>
+                          <span className="w-16 shrink-0 text-right text-[11px] font-medium tabular-nums text-[#12263A] dark:text-[#E6EDF5]">
+                            {d.seconds > 0 ? formatFocusDuration(d.seconds) : '—'}
+                          </span>
+                        </li>
+                      );
+                    });
+                  })()}
+                </ul>
+              </div>
+            )}
+          </div>
+
           <div ref={editorRef} className="relative">
             <div
               className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 transition-colors ${

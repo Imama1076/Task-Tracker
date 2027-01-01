@@ -69,6 +69,7 @@ import {
 import {
   formatReadableDate,
   getLocalDateKey,
+  getWeekRangeLabel,
   getWeekStartKey,
   parseDateKey,
   shiftDateKey,
@@ -646,6 +647,58 @@ export default function App() {
           0
       )
     : todayFocusSeconds;
+
+  const weekRangeLabel = useMemo(
+    () => getWeekRangeLabel(currentWeekStart),
+    [currentWeekStart]
+  );
+
+  const weeklyDayBreakdown = useMemo(() => {
+    const todayTaskSum =
+      state.recurringTasks.reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0) +
+      state.oneOffTasks
+        .filter((t) => !t.archived && t.scheduledDate <= todayKey)
+        .reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0);
+
+    return Array.from({ length: 7 }, (_, i) => {
+      const dk = shiftDateKey(currentWeekStart, i);
+      const label = parseDateKey(dk).toLocaleDateString('en-US', { weekday: 'short' });
+      let seconds = 0;
+      if (dk === todayKey) {
+        seconds = Math.max(todayFocusSeconds, todayTaskSum);
+      } else if (dk < todayKey) {
+        const entry = state.historyByDate[dk];
+        const taskSum = (entry?.tasks ?? []).reduce(
+          (s, t) => s + (t.timeSpentSeconds ?? 0),
+          0
+        );
+        seconds = Math.max(
+          state.focusSecondsByDate[dk] ?? 0,
+          entry?.focusSeconds ?? 0,
+          taskSum
+        );
+      }
+      return {
+        dateKey: dk,
+        label,
+        seconds,
+        isToday: dk === todayKey,
+      };
+    });
+  }, [
+    currentWeekStart,
+    todayKey,
+    todayFocusSeconds,
+    state.recurringTasks,
+    state.oneOffTasks,
+    state.historyByDate,
+    state.focusSecondsByDate,
+  ]);
+
+  const weeklyFocusSeconds = useMemo(
+    () => weeklyDayBreakdown.reduce((sum, d) => sum + d.seconds, 0),
+    [weeklyDayBreakdown]
+  );
 
   // Keep browser tab title informative while timer or break runs in the background
   useEffect(() => {
@@ -4555,6 +4608,9 @@ export default function App() {
           todayKey={todayKey}
           theme={state.settings.theme}
           focusSeconds={topBarFocusSeconds}
+          weeklyFocusSeconds={weeklyFocusSeconds}
+          weekRangeLabel={weekRangeLabel}
+          weeklyDayBreakdown={weeklyDayBreakdown}
           timerRunning={anyTimerRunning}
           activeTaskTitle={activeTimerTask?.title}
           activeTaskDateLabel={activeTimerTaskDateLabel}
@@ -4754,6 +4810,7 @@ export default function App() {
                   goals={state.weeklyGoals}
                   historyByDate={state.historyByDate}
                   selectedDayFocusSeconds={dashboardFocusSeconds}
+                  weeklyFocusSeconds={weeklyFocusSeconds}
                   activeTimerTaskTitle={
                     activeTimerTask && activeTimerDateKey === dashboardDateKey
                       ? activeTimerTask.title
