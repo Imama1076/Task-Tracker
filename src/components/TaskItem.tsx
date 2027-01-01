@@ -523,24 +523,6 @@ export function TaskItem({
               <span>{task.hasTodayOverride ? 'Override' : categoryLabel}</span>
             </span>
 
-            {/* Performance rating badge if rated */}
-            {task.performanceRating &&
-              (() => {
-                const meta = getPerformanceMeta(task.performanceRating);
-                if (!meta) return null;
-                return (
-                  <button
-                    type="button"
-                    onClick={() => setRatingOpen((v) => !v)}
-                    title={meta.hint}
-                    className={`hidden items-center gap-1 text-[11px] font-semibold hover:underline lg:inline-flex ${meta.textClass}`}
-                  >
-                    <Award className="h-3 w-3" aria-hidden="true" />
-                    <span>{meta.shortLabel}</span>
-                  </button>
-                );
-              })()}
-
             {/* Jira Inline Status Dropdown */}
             <div ref={statusMenuRef} className="relative">
               <button
@@ -660,6 +642,41 @@ export function TaskItem({
 
             {/* Subtle Row Action Icons */}
             <div className="flex items-center gap-0.5">
+              {(() => {
+                const perfMeta = getPerformanceMeta(task.performanceRating);
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setRatingOpen((v) => !v)}
+                    aria-expanded={ratingOpen}
+                    title={
+                      perfMeta
+                        ? `${perfMeta.label} — ${perfMeta.hint} (click to change)`
+                        : 'Rate how you performed this task'
+                    }
+                    aria-label={
+                      perfMeta
+                        ? `Performance for "${task.title}": ${perfMeta.label}`
+                        : `Rate performance for "${task.title}"`
+                    }
+                    className={`inline-flex items-center gap-0.5 rounded-[3px] p-1 transition-colors ${
+                      perfMeta
+                        ? `${perfMeta.textClass} hover:bg-[#DFE1E6]/70 dark:hover:bg-[#38414A]`
+                        : ratingOpen
+                        ? 'bg-[#E9F2FA] text-[#0E4E7B] dark:bg-[#1C3A52] dark:text-[#66B2E2]'
+                        : 'text-[#626F86] hover:bg-[#DFE1E6]/70 hover:text-[#172B4D] dark:text-[#8C9BAB] dark:hover:bg-[#38414A]'
+                    }`}
+                  >
+                    <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                    {perfMeta && (
+                      <span className="hidden text-[10px] font-semibold leading-none sm:inline">
+                        {perfMeta.shortLabel}
+                      </span>
+                    )}
+                  </button>
+                );
+              })()}
+
               <button
                 type="button"
                 onClick={() => setCommentComposerOpen((v) => !v)}
