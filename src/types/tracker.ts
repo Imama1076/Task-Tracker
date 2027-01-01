@@ -189,6 +189,12 @@ export interface ActiveTaskTimer {
   lastCheckpointMs: number;
 }
 
+export interface ActiveGeneralTimer {
+  dateKey: string;
+  startedAtMs: number;
+  lastCheckpointMs: number;
+}
+
 export interface DailyHistoryTaskSnapshot {
   id: string;
   title: string;
@@ -256,6 +262,7 @@ export interface AppState {
   customQuotes: CustomQuote[];
   activeQuoteId?: string;
   activeTaskTimer: ActiveTaskTimer | null;
+  activeGeneralTimer?: ActiveGeneralTimer | null;
   settings: AppSettings;
 }
 

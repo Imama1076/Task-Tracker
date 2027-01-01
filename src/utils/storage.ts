@@ -346,6 +346,7 @@ export function createEmptyState(theme: 'light' | 'dark' = getPreferredTheme()):
     customQuotes: [],
     activeQuoteId: undefined,
     activeTaskTimer: null,
+    activeGeneralTimer: null,
     settings: {
       theme,
       autoArchiveCompletedOneOffs: true,
@@ -427,12 +428,20 @@ export function applyDateRollover(
           }
         : null;
 
+    const preservedGeneralTimer =
+      options?.preserveActiveTimer && state.activeGeneralTimer
+        ? {
+            ...state.activeGeneralTimer,
+          }
+        : null;
+
     nextState = {
       ...nextState,
       lastActiveDate: targetDateKey,
       recurringTasks: resetRecurring,
       oneOffTasks: updatedOneOffs,
       activeTaskTimer: preservedTimer,
+      activeGeneralTimer: preservedGeneralTimer,
       historyByDate: {
         ...nextState.historyByDate,
         [prevDate]: prevSnapshot,
@@ -457,8 +466,9 @@ export function loadAppState(): {
   rolledOverDay: boolean;
   recoveredTimerSeconds: number;
 } {
+  let raw: string | null = null;
   try {
-    let raw = localStorage.getItem(STORAGE_KEY);
+    raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
       const legacy = localStorage.getItem('daymark_state_v2');
       if (legacy) raw = legacy;
@@ -471,17 +481,21 @@ export function loadAppState(): {
     const parsed = JSON.parse(raw) as unknown;
     let validated = normalizeImportedState(parsed);
     let recoveredTimerSeconds = 0;
+    const nowMs = Date.now();
+    const realTodayKey = getLocalDateKey();
 
     if (validated.activeTaskTimer) {
+      const taskTimer = validated.activeTaskTimer;
       const elapsedSinceCheckpoint = Math.max(
         0,
-        Math.floor((Date.now() - validated.activeTaskTimer.lastCheckpointMs) / 1000)
+        Math.floor((nowMs - taskTimer.lastCheckpointMs) / 1000)
       );
-      const boundedRecovery = Math.min(elapsedSinceCheckpoint, 43200);
-      if (boundedRecovery > 2) {
-        recoveredTimerSeconds = boundedRecovery;
-        const { taskId, taskType, dateKey } = validated.activeTaskTimer;
-        const targetDate = dateKey && dateKey < validated.lastActiveDate ? dateKey : null;
+      const boundedRecovery = Math.min(elapsedSinceCheckpoint, 86400);
+      const { taskId, taskType, dateKey } = taskTimer;
+      const targetDate = dateKey && dateKey < validated.lastActiveDate ? dateKey : null;
+
+      if (boundedRecovery >= 1) {
+        recoveredTimerSeconds = Math.max(recoveredTimerSeconds, boundedRecovery);
         if (targetDate) {
           const baseTasks = getPastDayBaseTasks(validated, targetDate);
           const nextTasks = baseTasks.map((t) =>
@@ -496,10 +510,11 @@ export function loadAppState(): {
             validated.historyByDate[targetDate]?.focusSeconds ??
             validated.focusSecondsByDate[targetDate] ??
             0;
+          const taskSum = nextTasks.reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0);
           const updatedEntry = recomputeDailyHistoryEntry(
             targetDate,
             nextTasks,
-            Math.min(86400, prevFocus + boundedRecovery)
+            Math.min(86400, Math.max(taskSum, prevFocus + boundedRecovery))
           );
           validated = {
             ...validated,
@@ -567,15 +582,101 @@ export function loadAppState(): {
           };
         }
       }
-      validated = { ...validated, activeTaskTimer: null };
+
+      // Keep running on same day so timer survives refreshes/restarts seamlessly
+      const isSameActiveDay = validated.lastActiveDate === realTodayKey;
+      validated = {
+        ...validated,
+        activeTaskTimer: isSameActiveDay
+          ? { ...taskTimer, lastCheckpointMs: nowMs }
+          : null,
+      };
+    }
+
+    if (validated.activeGeneralTimer) {
+      const generalTimer = validated.activeGeneralTimer;
+      const elapsedSinceCheckpoint = Math.max(
+        0,
+        Math.floor((nowMs - generalTimer.lastCheckpointMs) / 1000)
+      );
+      const boundedRecovery = Math.min(elapsedSinceCheckpoint, 86400);
+      const timerDate = generalTimer.dateKey || validated.lastActiveDate;
+
+      if (boundedRecovery >= 1) {
+        recoveredTimerSeconds = Math.max(recoveredTimerSeconds, boundedRecovery);
+        if (timerDate < validated.lastActiveDate) {
+          const prevFocus =
+            validated.historyByDate[timerDate]?.focusSeconds ??
+            validated.focusSecondsByDate[timerDate] ??
+            0;
+          const baseTasks = getPastDayBaseTasks(validated, timerDate);
+          const nextFocus = Math.min(86400, prevFocus + boundedRecovery);
+          const updatedEntry = recomputeDailyHistoryEntry(timerDate, baseTasks, nextFocus);
+          validated = {
+            ...validated,
+            focusSecondsByDate: {
+              ...validated.focusSecondsByDate,
+              [timerDate]: updatedEntry.focusSeconds,
+            },
+            historyByDate: {
+              ...validated.historyByDate,
+              [timerDate]: updatedEntry,
+            },
+          };
+        } else {
+          const todayKey = validated.lastActiveDate;
+          const taskSum =
+            validated.recurringTasks.reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0) +
+            validated.oneOffTasks
+              .filter((t) => !t.archived && t.scheduledDate <= todayKey)
+              .reduce((s, t) => s + (t.timeSpentSeconds ?? 0), 0);
+          const prevFocus = validated.focusSecondsByDate[todayKey] ?? 0;
+          const nextFocus = Math.min(86400, Math.max(taskSum, prevFocus + boundedRecovery));
+          const updatedSnapshot = buildDailySnapshot(
+            todayKey,
+            validated.recurringTasks,
+            validated.oneOffTasks,
+            validated.recurringOverridesByDate,
+            nextFocus,
+            validated.fullDayOverridesByDate
+          );
+          validated = {
+            ...validated,
+            focusSecondsByDate: {
+              ...validated.focusSecondsByDate,
+              [todayKey]: nextFocus,
+            },
+            historyByDate: {
+              ...validated.historyByDate,
+              [todayKey]: updatedSnapshot,
+            },
+          };
+        }
+      }
+
+      const isSameActiveDay = validated.lastActiveDate === realTodayKey;
+      validated = {
+        ...validated,
+        activeGeneralTimer: isSameActiveDay
+          ? { ...generalTimer, lastCheckpointMs: nowMs }
+          : null,
+      };
     }
 
     const { state: rolled, rolledOverDay } = applyDateRollover(validated);
     saveAppState(rolled);
     return { state: rolled, rolledOverDay, recoveredTimerSeconds };
-  } catch {
+  } catch (err) {
+    console.error('Failed to load state from localStorage:', err);
+    // Preserve raw unreadable snapshot instead of silently wiping user data
+    if (raw) {
+      try {
+        localStorage.setItem(`${STORAGE_KEY}_backup_corrupt`, raw);
+      } catch {
+        // Ignore backup quota failures
+      }
+    }
     const fallback = createEmptyState();
-    saveAppState(fallback);
     return { state: fallback, rolledOverDay: false, recoveredTimerSeconds: 0 };
   }
 }
@@ -1049,6 +1150,19 @@ export function normalizeImportedState(raw: unknown): AppState {
                 : undefined,
             startedAtMs: Number(obj.activeTaskTimer.startedAtMs) || Date.now(),
             lastCheckpointMs: Number(obj.activeTaskTimer.lastCheckpointMs) || Date.now(),
+          }
+        : null,
+    activeGeneralTimer:
+      obj.activeGeneralTimer &&
+      typeof obj.activeGeneralTimer.lastCheckpointMs === 'number'
+        ? {
+            dateKey:
+              typeof obj.activeGeneralTimer.dateKey === 'string' &&
+              isSafeDateKey(obj.activeGeneralTimer.dateKey)
+                ? obj.activeGeneralTimer.dateKey
+                : base.lastActiveDate,
+            startedAtMs: Number(obj.activeGeneralTimer.startedAtMs) || Date.now(),
+            lastCheckpointMs: Number(obj.activeGeneralTimer.lastCheckpointMs) || Date.now(),
           }
         : null,
     settings: {
